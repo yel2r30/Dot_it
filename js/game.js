@@ -306,7 +306,7 @@ export class Playground {
     const animations=Object.fromEntries(Object.entries(ranges).map(([type,[start,count]])=>[
       type,{start,count,fps:fps[type]}
     ]));
-    return {image,width:size,height:size,columns:image.width/size,animations,sourceFacing:'right',specialLoop:true};
+    return {image,width:size,height:size,anchorX:24,anchorY:39,columns:image.width/size,animations,sourceFacing:'right',specialLoop:true};
   }
   enterPublicPlaza(image, ranges, character) {
     this.checkRoomAvailability();
@@ -547,7 +547,7 @@ export class Playground {
     remote.hp=pose.hp;
     remote.session=pose.session;
     remote.sprite.setScale(spriteScale((appearance ? data.worldScale : 2)*WIRE_SCALE,this.view?.zoom ?? 1));
-    remote.sprite.setOrigin(.5,appearance ? .5 : 1).setFlipX(pose.flip);
+    remote.sprite.setOrigin(.5,appearance ? .5 : (data.anchorY??data.height)/data.height).setFlipX(pose.flip);
     if(remote.label.text!==nickname) remote.label.setText(nickname);
     remote.hearts.setText(this.heartText(pose.hp));
     if(pose.hp===0) {

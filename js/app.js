@@ -1,4 +1,4 @@
-import { Playground } from './game.js?v=spaces-combat-1';
+import { Playground } from './game.js?v=spaces-combat-2';
 import { TimelineEditor } from './timeline.js?v=dev001-timeline-6';
 
 import { createHumanDemo } from './demo-human.js?v=6';
@@ -155,7 +155,7 @@ function sheetSettings(type, read = id=>$(id).value, image = state.image, sheets
   const y = read(custom ? type+'AnchorY' : 'anchorY');
   return {image:custom?.image ?? image, width, height,
     sourceFacing:custom ? read(type+'SourceFacing') || null : null,
-    anchorX:x==='' ? width/2 : Number(x), anchorY:y==='' ? height : Number(y)};
+    anchorX:x==='' ? width/2 : Number(x), anchorY:y==='' ? (!custom&&state.demo?39:height) : Number(y)};
 }
 function sheetLayout(sheet) {
   const {image, width, height, anchorX, anchorY} = sheet;

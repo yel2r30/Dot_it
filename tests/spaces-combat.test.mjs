@@ -85,6 +85,10 @@ test('sprite foot anchor is independent of frame size, padding and facing',()=>{
   assert.equal(p.player.x+(36-48)*p.player.scaleX,800);
   p.facing='left';p.positionSprite();
   assert.equal(p.player.x-(36-48)*p.player.scaleX,800);
+  const demo=p.roomDemoData({width:288},{idle:[0,6],walk:[12,6]});
+  assert.equal(demo.anchorY,39);
+  p.frameData=demo;p.animationType='idle';p.positionSprite();
+  assert.equal(p.player.y+(39-24)*p.player.scaleY,700);
 });
 
 test('J and pointer requests share cooldown; UI clicks and typing never attack',()=>{
