@@ -36,7 +36,7 @@ const sizes=[48,32,24,16,12,8];
 export function packPlazaAppearance(data) {
   if (data.demo) return null;
   const scale=Math.min(4,96/Math.max(data.width,data.height));
-  const foot=(data.anchorY??data.height)-data.height/2;
+  const foot=0; // Atlas center is the shared foot anchor, independent of source frame padding.
   const geometry=Object.entries(data.animations).map(([action,info])=>{
     const source=info.image ? info : data;
     return {action,info,source,x:source.anchorX??source.width/2,y:(source.anchorY??source.height)-foot};
@@ -106,3 +106,4 @@ export async function unpackPlazaAppearance(value) {
   if (image.width!==width||image.height!==height) throw new Error('캐릭터 PNG 크기 불일치');
   return {image,width:size,height:size,columns,animations,specialLoop:specialLoop===true,worldScale:version===2?scale:world/size};
 }
+

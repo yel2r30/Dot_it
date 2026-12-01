@@ -1,40 +1,19 @@
-# Rendering and resolution
+# DOT IT spaces, camera and combat
 
-Updated 2026-12-01. This change affects rendering only; existing movement speed, attack reach, health, respawn, animation settings, and room rules are preserved in world units.
+Coordinates are feet positions in a 1920×1080 map. Network coordinates retain the existing factor of two and Firebase bounds; refresh both clients after deployment so they use the same foot-anchor interpretation.
 
-## Coordinate and rendering contract
+The camera uses uniform cover zoom, follows the local player and clamps inside the map. The background has a fixed uniform world transform. Movement polygons, furniture, characters, the dummy and RIP markers use that same transform. The DOM labels project through the current camera. The view toolbar occupies a separate row above the canvas in ordinary and expanded modes.
 
-- Simulation uses a fixed 1920 × 1080 world. Movement bounds are x=56…1864, y=56…956.
-- The existing Firebase and PeerJS protocol remains 960 × 540: positions and strikes are converted by WIRE_SCALE=2 exactly once at send/receive boundaries. Existing database validation rules do not change.
-- Camera zoom contains the entire reference world in every viewport, in ordinary and expanded mode. Additional view area on wide/tall displays is decorative and does not extend movement bounds.
-- Background images cover the visible camera area using a single uniform scale and LINEAR filtering. Background edge cropping is decorative; no gameplay elements are attached to background pixels.
-- Sprite textures use NEAREST filtering. A near-integer physical sprite scale is snapped within 0.015 pixels; other scales preserve the authored world size instead of making players different sizes on different displays.
-- Canvas backing size is rounded CSS viewport size × devicePixelRatio. Camera zoom is computed in backing pixels; CSS only maps the backing canvas back to its measured viewport. Resize and DPR changes never move a player or publish a new position.
-- Nicknames and hearts use a separate DOM overlay, black text outlines and screen-pixel-aligned positions. Their anchors are projected from world positions, with hearts based on the current frame's alpha bounds.
-- Shared custom sprites prefer a version 2 atlas with unscaled source pixels and explicit scale. Existing version 1 atlases remain readable; the existing size-limited fallback remains for larger uploads.
+Edit js/spaces.js to adjust floor polygons and furniture. Each furniture entry has its own walkable flag. All vertices use reference-image map coordinates, independent of viewport and DPR. Movement uses feet only and substeps to prevent crossing a blocked object between frames. Remote interpolation uses the same masks. These are client movement constraints; this change does not introduce server-authoritative collision or combat.
 
-## Verification
+J and a left pointer press on the canvas call requestAttack and share a 450ms cooldown. Form/contenteditable input blocks game keys; UI clicks do not attack. K is no longer registered. R revives a dead player immediately with three hearts.
 
-Run: `node --test tests/rendering.test.mjs`
+Actual HP loss triggers the configured damage animation, or a 200ms alternating red tint if absent. At zero HP, the death animation plays once, then the sprite is hidden and the supplied RIP artwork persists. Missing death animation goes straight to RIP. Revive removes the marker, shows the character and restores controls. Receivers infer hit/death/revive from ordered HP changes, so they also support missing animation clips and late arrivals to an existing RIP state.
 
-Eight regression tests pass:
-1. Whole play area and covering background for eight viewport sizes × DPR 1, 1.25 and 1.5.
-2. View-independent protocol positions, three-hit death, revival and movement clamps.
-3. Resize/expanded-mode changes preserve world position and do not publish movement.
-4. Integer-scale tolerance.
-5. Alpha-based heart anchors.
-6. Two simulated clients with different viewport/DPR move at the same speed and serialize identical positions.
-7. Attack boundaries and both directions across every viewport/DPR.
-8. Native atlas copy dimensions and backward-compatible version 1 decoding.
+The public plaza dummy is fixed at (1450,720), has no HP or movement collision, and uses the same directional attack test. Its white texture is generated with source-in compositing from the supplied transparent PNG, preserving silhouette alpha. Hits reset a 150ms timer. Shared strikes trigger the same effect for other clients.
 
-Browser checks against the deployed GitHub Pages site:
-- Expanded public plaza: 1280×720, 1366×768, 1920×1080, 2560×1440, 3840×2160, 2560×1080 and 3440×1440. Canvas backing and CSS dimensions agree at DPR 1 after resize settles.
-- Ordinary mode: 683×384 and 452×254 game views. Expanded portrait view: 545×711. No black bars observed; sprite aspect ratios preserved.
-- Two public-plaza clients connected simultaneously from different viewport sizes; both names and three-heart labels appeared on both clients.
-- Lobby, plaza and private-room backgrounds and ordinary/expanded transitions checked. No console errors/warnings captured during the rendering checks.
-- GitHub Pages deployment run 46611455533 completed successfully.
+Public-plaza combat transitions are queued immediately, in addition to the existing position heartbeat, to preserve rapid death/revive ordering. No Firebase rule changes are required. Private rooms now exchange validated HP, actions and strikes with a v2 PeerJS room prefix; both peers must refresh. They use the same rendering/combat receiver as the public plaza.
 
-Limits of this verification:
-- DPR 1.25/1.5 are automated geometry/behavior checks. Physical Windows display scaling at 125%/150% and two separate PCs were not available for hands-on testing.
-- Keyboard-held movement/combat were checked through the regression harness; live automated key input did not drive the Phaser scene reliably in the background browser.
-- Private-room host creation and rendering worked, but the second WebRTC client timed out. End-to-end private-room peer synchronization remains unverified in this environment; its network implementation was not changed.
+Run node --test tests/rendering.test.mjs tests/spaces-combat.test.mjs. Thirteen tests cover room/furniture permissions, no-tunneling movement, all requested resolutions/DPR geometry, anchors, cooldown and input isolation, K removal, fallback tint, death with/without clips, persistent and late-join RIP, revive, two-client pose transitions, repeated shared dummy hits, and native appearance compatibility.
+
+Physical Windows 125%/150% display settings and two separate physical PCs require hands-on verification; automated geometry checks cover DPR 1, 1.25 and 1.5.

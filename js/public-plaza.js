@@ -2,7 +2,7 @@ import { firebaseConfig } from './firebase-config.js?v=plaza-1';
 
 import { isBlockedNickname } from './nickname-filter.js?v=4';
 
-import { packPlazaAppearance, unpackPlazaAppearance } from './plaza-appearance.js?v=resolution-1';
+import { packPlazaAppearance, unpackPlazaAppearance } from './plaza-appearance.js?v=spaces-combat-1';
 
 const sdk='https://www.gstatic.com/firebasejs/12.19.0/';
 const slots=8;
@@ -23,6 +23,7 @@ export function setupPublicPlaza(game, createDemo, ranges, selectCharacter) {
     const current=session;
     if (!current) return;
     session=null;
+    if(game.onCombatChange===current.combatNotify) game.onCombatChange=null;
     clearInterval(current.tick);
     clearTimeout(current.timeout);
     for (const unsubscribe of current.subscriptions) unsubscribe();
@@ -171,9 +172,9 @@ export function setupPublicPlaza(game, createDemo, ranges, selectCharacter) {
           const strike=pose.strike;
           if (strike && Number.isInteger(strike.id) && strike.id>(entry.strikeId??0)) {
             entry.strikeId=strike.id;
-            if (pose.hp>0 && Number.isFinite(strike.at) && strike.at>=now()-1500 && strike.at<=now()+1000 &&
+            if (Number.isFinite(strike.at) && strike.at>=now()-1500 && strike.at<=now()+1000 &&
                 Number.isFinite(strike.x) && Number.isFinite(strike.y) && typeof strike.flip==='boolean')
-              game.takePlazaStrike(strike);
+              game.receiveStrike(strike);
           }
           entry.pose=pose;
         }
@@ -189,25 +190,35 @@ export function setupPublicPlaza(game, createDemo, ranges, selectCharacter) {
         if (session===current && snapshot.val()===false) void stop('연결이 끊겼습니다. 다시 입장해 주세요.');
       }));
       updateCount();
-      let pending=false,last='',sentAt=0,sentStrike=0;
-      current.tick=setInterval(async ()=>{
-        if (session!==current) return;
-        for (const [key,entry] of current.remotes) if (entry.pose.at<now()-leaseMs) remove(key);
-        const pose=game.plazaPose();
-        const encoded=JSON.stringify(pose);
-        const strike=game.plazaCombat?.strike;
-        const newStrike=strike && strike.id>sentStrike;
-        if (!pose || pending || (!newStrike && encoded===last && Date.now()-sentAt<12000)) return;
+      let pending=false,last='',sentAt=0,queuedStrike=0;
+      const queue=[];
+      const send=async(force=false)=>{
+        if(session!==current) return;
+        const pose=game.plazaPose(),strike=game.plazaCombat?.strike;
+        const encoded=JSON.stringify(pose),newStrike=strike&&strike.id>queuedStrike;
+        if(!pose||(!newStrike&&encoded===last&&Date.now()-sentAt<12000&&!force)) return;
+        if(queue.length&&JSON.stringify(queue[queue.length-1].pose)===encoded&&!newStrike) return;
+        queue.push({pose,encoded,strike:newStrike?{...strike}:null});
+        if(newStrike) queuedStrike=strike.id;
+        if(pending) return;
         pending=true;
         try {
-          await db.update(current.poseRef,{...pose,at:db.serverTimestamp(),
-            ...(newStrike?{strike:{...strike,at:db.serverTimestamp()}}:{})});
-          if (newStrike) sentStrike=strike.id;
-          last=encoded;
-          sentAt=Date.now();
+          while(queue.length&&session===current) {
+            const item=queue.shift();
+            await db.update(current.poseRef,{...item.pose,at:db.serverTimestamp(),
+              ...(item.strike?{strike:{...item.strike,at:db.serverTimestamp()}}:{})});
+            last=item.encoded;sentAt=Date.now();
+          }
         } catch {
-          if (session===current) void stop('광장에 위치를 전송할 수 없습니다. 다시 입장해 주세요.');
+          if(session===current) void stop('광장에 상태를 전송할 수 없습니다. 다시 입장해 주세요.');
         } finally {pending=false;}
+      };
+      current.combatNotify=()=>{void send(true);};
+      game.onCombatChange=current.combatNotify;
+      current.tick=setInterval(()=>{
+        if(session!==current) return;
+        for(const [key,entry] of current.remotes) if(entry.pose.at<now()-leaseMs) remove(key);
+        void send();
       },200);
     } catch (error) {
       if (session===current) await stop(error?.message==='저장한 캐릭터가 없습니다.'
@@ -226,3 +237,4 @@ export function setupPublicPlaza(game, createDemo, ranges, selectCharacter) {
   window.addEventListener('pagehide',()=>stop());
   return {stop};
 }
+

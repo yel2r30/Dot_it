@@ -10,7 +10,7 @@ export function viewportMetrics(cssWidth, cssHeight, devicePixelRatio=1) {
   const dpr=Number.isFinite(devicePixelRatio)&&devicePixelRatio>0 ? devicePixelRatio : 1;
   const pixelWidth=Math.max(1,Math.round(width*dpr));
   const pixelHeight=Math.max(1,Math.round(height*dpr));
-  const zoom=Math.min(pixelWidth/WORLD_WIDTH,pixelHeight/WORLD_HEIGHT);
+  const zoom=Math.max(pixelWidth/WORLD_WIDTH,pixelHeight/WORLD_HEIGHT);
   const worldWidth=pixelWidth/zoom,worldHeight=pixelHeight/zoom;
   return {width,height,dpr,pixelWidth,pixelHeight,zoom,worldWidth,worldHeight,
     left:(WORLD_WIDTH-worldWidth)/2,top:(WORLD_HEIGHT-worldHeight)/2};
@@ -27,3 +27,4 @@ export function spriteScale(baseScale,zoom) {
   // Snap only near an integer to avoid changing the authored character size.
   return integer>=1 && Math.abs(physical-integer)<.015 ? integer/zoom : baseScale;
 }
+

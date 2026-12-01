@@ -1,15 +1,17 @@
-import { WORLD_WIDTH, WORLD_HEIGHT, WORLD_BOUNDS, WIRE_SCALE, viewportMetrics, projectPoint, spriteScale } from './viewport.js?v=1';
+import { WORLD_WIDTH, WORLD_HEIGHT, WORLD_BOUNDS, WIRE_SCALE, viewportMetrics, projectPoint, spriteScale } from './viewport.js?v=spaces-combat-1';
+import { standInSpace, moveInSpace } from './spaces.js?v=1';
+import { MAX_HP, ATTACK_COOLDOWN, HIT_FLASH_MS, DUMMY_FLASH_MS, TRAINING_DUMMY, attackHits, deathDuration, editingTarget, gamePointerAttack } from './combat.js?v=1';
 
 
 // Dot_it DEV-001 — Phaser scene for the local player.
 const GAME_WIDTH = WORLD_WIDTH;
 const GAME_HEIGHT = WORLD_HEIGHT;
-const PLAZA_NAME_OFFSET = 72;
+const PLAZA_NAME_OFFSET = 8;
 const PLAZA_PREDICTION_MS = 260;
 const PLAZA_POSITION_SMOOTH_MS = 75;
 const PLAYER_SPEED = 280;
-const PLAZA_MAX_HP = 3;
-const PLAZA_ATTACK_COOLDOWN = 450;
+const PLAZA_MAX_HP = MAX_HP;
+const PLAZA_ATTACK_COOLDOWN = ATTACK_COOLDOWN;
 export class Playground {
   constructor(mount, onUpdate) {
     if (!window.Phaser) throw new Error('게임 엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침해 주세요.');
@@ -18,6 +20,8 @@ export class Playground {
     this.expanded=false;
     this.screenLabels=new Set();
     this.movementBounds=WORLD_BOUNDS;
+    this.spaceKey='room-lobby';
+    this.nextAttackAt=0;
     this.frameData = null;
     this.frameKeys = [];
     this.frameTop = new Map();
@@ -27,6 +31,8 @@ export class Playground {
     this.facing = 'right';
     this.oneShot = null;
     this.dead = false;
+    this.deathMs=0;
+    this.rip?.destroy();this.rip=null;
     this.idleElapsedMs = 0;
     this.nextSpecialMs = 30000;
     this.moving = false;
@@ -47,9 +53,13 @@ export class Playground {
     scene.load.image('room-lobby','./assets/backgrounds/lobby.png');
     scene.load.image('room-private','./assets/backgrounds/private-room.png');
     scene.load.image('room-plaza','./assets/backgrounds/plaza.png');
+    scene.load.image('combat-art','./assets/objects/combat-art.png');
   }
   setRoomBackground(key) {
+    this.spaceKey=key;
     this.background.setTexture(key);
+    if(this.player) {this.constrainPlayer();this.positionSprite();}
+    this.dummy?.setVisible(key==='room-plaza');
     this.resizeViewport();
   }
   setExpanded(expanded) {
@@ -69,11 +79,20 @@ export class Playground {
     camera.setViewport(0,0,view.pixelWidth,view.pixelHeight);
     camera.setZoom(view.zoom);
     camera.roundPixels=true;
-    camera.centerOn(GAME_WIDTH/2,GAME_HEIGHT/2);
+    this.updateCamera();
     const image=this.background.texture.getSourceImage();
-    this.background.setScale(Math.max(view.worldWidth/image.width,view.worldHeight/image.height));
+    this.background.setScale(Math.max(GAME_WIDTH/image.width,GAME_HEIGHT/image.height));
     this.updateRenderScales();
     this.renderScreenLabels();
+  }
+  updateCamera() {
+    if(!this.view) return;
+    const view=this.view;
+    const centerX=Phaser.Math.Clamp(this.x??GAME_WIDTH/2,view.worldWidth/2,GAME_WIDTH-view.worldWidth/2);
+    const centerY=Phaser.Math.Clamp((this.y??GAME_HEIGHT/2)-64,view.worldHeight/2,GAME_HEIGHT-view.worldHeight/2);
+    view.left=centerX-view.worldWidth/2;
+    view.top=centerY-view.worldHeight/2;
+    this.scene.cameras.main.centerOn(centerX,centerY);
   }
   watchDisplayDensity() {
     const refresh=()=>this.resizeViewport();
@@ -89,6 +108,7 @@ export class Playground {
       window.removeEventListener('resize',refresh);
       window.visualViewport?.removeEventListener('resize',refresh);
       this.densityQuery?.removeEventListener('change',this.densityListener);
+      this.mount.removeEventListener('pointerdown',this.pointerAttack);
       for (const label of [...this.screenLabels]) label.destroy();
       this.labelLayer?.remove();
     });
@@ -137,8 +157,7 @@ export class Playground {
     }
   }
   constrainPlayer() {
-    this.x=Phaser.Math.Clamp(this.x,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
-    this.y=Phaser.Math.Clamp(this.y,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
+    Object.assign(this,standInSpace(this.spaceKey,this.x,this.y));
   }
   create() {
     const scene = this.instance.scene.scenes[0];
@@ -152,7 +171,14 @@ export class Playground {
     this.background=scene.add.image(GAME_WIDTH/2,GAME_HEIGHT/2,'room-lobby')
       .setDisplaySize(GAME_WIDTH,GAME_HEIGHT).setDepth(0);
     this.cursors = scene.input.keyboard.createCursorKeys();
-    this.keys = scene.input.keyboard.addKeys('W,A,S,D,J,K,L,R');
+    this.keys = scene.input.keyboard.addKeys('W,A,S,D,J,L,R');
+    this.pointerAttack=event=>{
+      if(!gamePointerAttack(event,this.instance.canvas)) return;
+      if(editingTarget(document.activeElement)) document.activeElement.blur();
+      this.requestAttack();
+    };
+    this.mount.addEventListener('pointerdown',this.pointerAttack);
+    this.createCombatObjects();
     scene.input.keyboard.on('keydown', ev => {
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(ev.key) &&
           !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)) ev.preventDefault();
@@ -172,6 +198,8 @@ export class Playground {
     const scale = spriteScale(Math.min(4,96/Math.max(data.width,data.height))*WIRE_SCALE,this.view?.zoom ?? 1);
     this.oneShot = null;
     this.dead = false;
+    this.deathMs=0;
+    this.rip?.destroy();this.rip=null;
     this.idleElapsedMs = 0;
     this.nextSpecialMs = data.specialDelayMs ?? 30000;
     this.moving = false;
@@ -185,7 +213,7 @@ export class Playground {
       const expected=this.oneShot&&('dotit-'+this.oneShot);
       if(animation.key!==expected) return;
       this.oneShot=null;
-      if (this.dead) return;
+      if (this.dead) {this.finishLocalDeath();return;}
       this.playAnimation(this.moving?'walk':'idle');
       this.notifyState();
     });
@@ -217,12 +245,12 @@ export class Playground {
     const frame=action?.image ? action : data;
     const flipped=this.facing!==(frame.sourceFacing ?? data.sourceFacing);
     const offsetX=(frame.width/2-(frame.anchorX ?? frame.width/2))*this.player.scaleX;
-    const offsetY=((data.anchorY ?? data.height)-data.height/2+
-      frame.height/2-(frame.anchorY ?? frame.height))*this.player.scaleY;
+    const offsetY=(frame.height/2-(frame.anchorY ?? frame.height))*this.player.scaleY;
     this.player.setFlipX(flipped);
     this.player.setPosition(this.x+(flipped?-offsetX:offsetX),this.y+offsetY);
     this.plazaName?.setPosition(this.x,this.y+this.localPlazaNameOffset());
     this.positionPlazaHearts(this.player,this.plazaHearts);
+    this.rip?.setPosition(this.x,this.y);
   }
   notifyState() {
     if (!this.player) return;
@@ -288,6 +316,7 @@ export class Playground {
     this.plazaDemo={data:demo,frames,animations};
     this.setRoomBackground('room-plaza');
     this.plazaCombat={hp:PLAZA_MAX_HP,sequence:0,nextAttackAt:0,flashMs:0};
+    this.nextAttackAt=0;
     if (character && character!==this.frameData) {
       this.plazaPreviousData=this.frameData;
       this.install(character);
@@ -319,10 +348,15 @@ export class Playground {
   enterTestRoom(image, ranges) {
     this.checkRoomAvailability();
     this.roomPreviousData=this.frameData;
-    this.install(this.roomDemoData(image,ranges));
     this.setRoomBackground('room-private');
+    this.install(this.roomDemoData(image,ranges));
+    this.plazaCombat={hp:PLAZA_MAX_HP,sequence:0,nextAttackAt:0,flashMs:0};
+    this.setPlazaNickname('나');
   }
   leaveTestRoom() {
+    this.plazaCombat=null;
+    this.plazaName?.destroy();this.plazaName=null;
+    this.plazaHearts?.destroy();this.plazaHearts=null;
     this.setRoomBackground('room-lobby');
     this.showRoomPlayer(null);
     if (this.roomPreviousData) {
@@ -357,56 +391,96 @@ export class Playground {
     this.plazaHearts?.setText(this.heartText(this.plazaCombat.hp));
     this.notifyState();
   }
-  startPlazaAttack() {
-    const combat=this.plazaCombat;
+  createCombatObjects() {
+    const image=this.scene.textures.get('combat-art').getSourceImage();
+    for(const [key,x,y,width,height] of [['training-dummy',210,78,560,790],['rip',950,100,625,770]]) {
+      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(image,x,y,width,height,0,0,width,height);
+      this.scene.textures.addCanvas(key,canvas).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      if(key==='training-dummy') {
+        const white=this.cloneCanvas(canvas),whiteCtx=white.getContext('2d');
+        whiteCtx.globalCompositeOperation='source-in';whiteCtx.fillStyle='#fff';
+        whiteCtx.fillRect(0,0,width,height);
+        this.scene.textures.addCanvas('training-dummy-white',white).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+    }
+    this.dummy=this.scene.add.image(TRAINING_DUMMY.x,TRAINING_DUMMY.y,'training-dummy')
+      .setOrigin(.5,1).setScale(240/790).setDepth(1).setVisible(false);
+  }
+  createRip(x,y) {
+    return this.scene.add.image(x,y,'rip').setOrigin(.5,1).setScale(150/770).setDepth(2);
+  }
+  requestAttack() {
     const now=Date.now();
-    if (!combat || this.dead || now<combat.nextAttackAt || this.oneShot==='attack') return;
-    combat.nextAttackAt=now+PLAZA_ATTACK_COOLDOWN;
+    if(!this.player||this.dead||now<this.nextAttackAt) return false;
+    this.nextAttackAt=now+PLAZA_ATTACK_COOLDOWN;
+    this.resetInactivity();
     this.startOneShot('attack');
-    combat.strike={id:++combat.sequence,x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),flip:this.facing==='left'};
+    if(this.plazaCombat) {
+      const combat=this.plazaCombat;
+      combat.nextAttackAt=this.nextAttackAt;
+      combat.strike={id:++combat.sequence,x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),flip:this.facing==='left'};
+      this.hitTrainingDummy(combat.strike);
+      this.onCombatChange?.();
+    }
+    return true;
+  }
+  startPlazaAttack() {return this.requestAttack();}
+  hitTrainingDummy(strike) {
+    if(this.spaceKey!=='room-plaza') return false;
+    if(!attackHits({x:strike.x*WIRE_SCALE,y:strike.y*WIRE_SCALE,flip:strike.flip},TRAINING_DUMMY)) return false;
+    this.dummyFlashMs=DUMMY_FLASH_MS;
+    this.dummy.setTexture('training-dummy-white');
+    return true;
+  }
+  receiveStrike(strike) {
+    this.hitTrainingDummy(strike);
+    return this.takePlazaStrike(strike);
   }
   takePlazaStrike(strike) {
     const combat=this.plazaCombat;
-    if (!combat || this.dead || combat.hp<=0) return false;
-    const forward=(this.x-strike.x*WIRE_SCALE)*(strike.flip?-1:1);
-    const vertical=Math.abs(this.y-strike.y*WIRE_SCALE);
-    if (forward<0 || forward>168 || vertical>76) return false;
+    if(!combat||this.dead||combat.hp<=0||!attackHits({x:strike.x*WIRE_SCALE,y:strike.y*WIRE_SCALE,flip:strike.flip},this)) return false;
     combat.hp--;
-    combat.flashMs=180;
-    this.player.setTint(0xff7777);
     this.resetInactivity();
-    if (combat.hp===0) {
-      if (!this.startOneShot('death')) {
-        this.dead=true;
-        this.oneShot=null;
-        this.player.anims.stop();
-        this.player.setAlpha(.45);
-        this.state='DEATH';
-        this.animationType='death';
-      }
-    } else {
-      this.startOneShot('damage');
-    }
+    if(combat.hp===0) this.beginDeath();
+    else if(this.frameData.animations.damage) {
+      this.oneShot=null;this.startOneShot('damage');
+    } else combat.flashMs=HIT_FLASH_MS;
     this.updatePlazaHealth();
+    this.onCombatChange?.();
     return true;
   }
-  revivePlazaPlayer() {
-    this.dead=false;
-    this.oneShot=null;
-    this.player.anims.stop();
+  beginDeath() {
+    if(this.dead) return;
+    this.dead=true;this.moving=false;this.oneShot=null;
+    if(this.plazaCombat) this.plazaCombat.flashMs=0;
     this.player.clearTint();
-    this.player.setAlpha(1);
-    this.plazaCombat.hp=PLAZA_MAX_HP;
-    this.plazaCombat.nextAttackAt=0;
-    this.plazaCombat.flashMs=0;
-    this.resetInactivity();
-    this.playAnimation('idle');
-    this.updatePlazaHealth();
+    this.deathMs=deathDuration(this.frameData.animations.death);
+    if(this.deathMs>0) {
+      this.oneShot='death';this.state='';this.playAnimation('death');
+    } else this.finishLocalDeath();
   }
-  localPlazaNameOffset() {
-    return this.frameData.image && this.frameData.height===48 && this.frameData.width===48
-      ? PLAZA_NAME_OFFSET : this.frameData.height/2*this.player.scaleY+8;
+  finishLocalDeath() {
+    if(!this.dead) return;
+    this.deathMs=0;this.oneShot=null;this.state='RIP';this.animationType='death';
+    this.player.anims.stop();this.player.setVisible(false);
+    this.rip??=this.createRip(this.x,this.y);
+    this.plazaHearts?.element?.setAttribute('hidden','');
+    this.notifyState();
   }
+  revivePlazaPlayer() {
+    if(!this.dead) return;
+    this.dead=false;this.oneShot=null;this.deathMs=0;this.nextAttackAt=0;
+    this.rip?.destroy();this.rip=null;
+    this.player.anims.stop();this.player.clearTint();this.player.setAlpha(1).setVisible(true);
+    this.plazaHearts?.element?.removeAttribute('hidden');
+    if(this.plazaCombat) Object.assign(this.plazaCombat,{hp:PLAZA_MAX_HP,nextAttackAt:0,flashMs:0});
+    this.resetInactivity();this.state='';this.playAnimation('idle');
+    if(this.plazaCombat) this.updatePlazaHealth();else this.notifyState();
+    this.onCombatChange?.();
+  }
+  localPlazaNameOffset() {return PLAZA_NAME_OFFSET;}
   placePlazaPlayer(slot) {
     this.x=GAME_WIDTH/2+(slot%4-1.5)*144;
     this.y=GAME_HEIGHT/2+(Math.floor(slot/4)-.5)*144;
@@ -434,6 +508,7 @@ export class Playground {
       remote?.sprite.destroy();
       remote?.label.destroy();
       remote?.hearts.destroy();
+      remote?.rip?.destroy();
       if (remote?.appearance) {
         for (const key of remote.appearance.animations) this.scene.anims.remove(key);
         for (const key of remote.appearance.frames) {
@@ -444,48 +519,72 @@ export class Playground {
       this.plazaPlayers.delete(id);
       return;
     }
-    if (!this.plazaDemo) return;
+    const fallback=this.plazaDemo?.data ?? (this.roomPreviousData?this.frameData:null);
+    if (!fallback) return;
     const appearance=remote?.appearance;
-    const data=appearance?.data ?? this.plazaDemo.data;
+    const data=appearance?.data ?? fallback;
     const action=data.animations[pose.action] ? pose.action : 'idle';
-    const key=(appearance?.prefix ?? 'plaza-demo-')+action;
+    const key=(appearance?.prefix ?? (this.plazaDemo?'plaza-demo-':'dotit-'))+action;
     const info=data.animations[action];
-    const x=Phaser.Math.Clamp(pose.x*WIRE_SCALE,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
-    const y=Phaser.Math.Clamp(pose.y*WIRE_SCALE,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
+    const {x,y}=standInSpace(this.spaceKey,pose.x*WIRE_SCALE,pose.y*WIRE_SCALE);
     const nickname=typeof pose.nickname==='string'
       ? pose.nickname.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'').trim().slice(0,16) || '상대'
       : '상대';
     if (!remote) {
       const sprite=this.scene.add.sprite(x,y,key+'-frame-'+info.start).setScale(spriteScale(4,this.view?.zoom ?? 1)).setDepth(1);
+      sprite.on(Phaser.Animations.Events.ANIMATION_COMPLETE,animation=>{
+        if(remote?.dead&&animation.key.endsWith('-death')) this.finishRemoteDeath(remote);
+      });
       const label=this.createPlazaName(x,y,nickname);
       const hearts=this.createPlazaHearts(x,y,pose.hp);
       remote={sprite,label,hearts,targetX:x,targetY:y,vx:0,vy:0,age:0};
       this.plazaPlayers.set(id,remote);
     }
-    remote.nameOffset=appearance ? Math.max(24,(info.bottom+4)*WIRE_SCALE) : PLAZA_NAME_OFFSET;
-    if (remote.action!==action || remote.session!==pose.session) {
-      remote.sprite.setScale(spriteScale((appearance ? data.worldScale : 2)*WIRE_SCALE,this.view?.zoom ?? 1));
-      remote.sprite.play(key);
-      remote.action=action;
-      remote.session=pose.session;
+    remote.nameOffset=PLAZA_NAME_OFFSET;
+    const priorHp=remote.hp;
+    const changedSession=remote.session!==pose.session;
+    remote.pose=pose;
+    remote.hp=pose.hp;
+    remote.session=pose.session;
+    remote.sprite.setScale(spriteScale((appearance ? data.worldScale : 2)*WIRE_SCALE,this.view?.zoom ?? 1));
+    remote.sprite.setOrigin(.5,appearance ? .5 : 1).setFlipX(pose.flip);
+    if(remote.label.text!==nickname) remote.label.setText(nickname);
+    remote.hearts.setText(this.heartText(pose.hp));
+    if(pose.hp===0) {
+      if(!remote.dead) {
+        remote.dead=true;remote.flashMs=0;remote.sprite.clearTint();
+        remote.hearts.element.setAttribute('hidden','');
+        remote.deathMs=priorHp===undefined||changedSession?0:deathDuration(data.animations.death);
+        if(remote.deathMs>0) remote.sprite.play((appearance?.prefix??(this.plazaDemo?'plaza-demo-':'dotit-'))+'death');
+        else this.finishRemoteDeath(remote);
+      }
+    } else {
+      if(remote.dead) {
+        remote.dead=false;remote.deathMs=0;remote.rip?.destroy();remote.rip=null;
+        remote.sprite.setVisible(true);remote.hearts.element.removeAttribute('hidden');remote.action=null;
+      }
+      if(priorHp!==undefined && pose.hp<priorHp) {
+        if(data.animations.damage) remote.damageMs=deathDuration(data.animations.damage);
+        else remote.flashMs=HIT_FLASH_MS;
+      }
+      const desired=remote.damageMs>0?'damage':action;
+      if(remote.action!==desired || changedSession) {
+        remote.sprite.play((appearance?.prefix??(this.plazaDemo?'plaza-demo-':'dotit-'))+desired);
+        remote.action=desired;
+      }
     }
-    remote.sprite.setFlipX(pose.flip);
-    if (remote.label.text!==nickname) remote.label.setText(nickname);
-    const hearts=this.heartText(pose.hp);
-    if (remote.hearts.text!==hearts) remote.hearts.setText(hearts);
     this.positionRemotePlazaLabels(remote,remote.sprite.x,remote.sprite.y);
-    remote.sprite.setAlpha(pose.hp===0 && action!=='death' ? .45 : 1);
     const receivedAt=Number.isFinite(pose.at) ? pose.at : Date.now();
-    const changedSession=remote.sampleSession!==pose.session;
-    if (changedSession) {
+    const sampleChanged=remote.sampleSession!==pose.session;
+    if (sampleChanged) {
       remote.sprite.setPosition(x,y);
       this.positionRemotePlazaLabels(remote,x,y);
     }
-    if (changedSession || receivedAt>= (remote.sampleAt ?? 0)) {
+    if (sampleChanged || receivedAt>= (remote.sampleAt ?? 0)) {
       const elapsed=Math.max(50,receivedAt-(remote.sampleAt ?? receivedAt));
       const dx=x-remote.targetX,dy=y-remote.targetY;
       const distance=Math.hypot(dx,dy);
-      const speed=changedSession || pose.action!=='walk' ? 0 : Math.min(PLAYER_SPEED/1000,distance/elapsed);
+      const speed=sampleChanged || pose.action!=='walk' || pose.hp===0 ? 0 : Math.min(PLAYER_SPEED/1000,distance/elapsed);
       remote.vx=distance ? dx/distance*speed : 0;
       remote.vy=distance ? dy/distance*speed : 0;
       remote.targetX=x;
@@ -499,39 +598,44 @@ export class Playground {
     const blend=1-Math.exp(-dt/PLAZA_POSITION_SMOOTH_MS);
     for (const remote of this.plazaPlayers?.values() ?? []) {
       remote.age=Math.min(remote.age+dt,PLAZA_PREDICTION_MS);
-      const targetX=Phaser.Math.Clamp(remote.targetX+remote.vx*remote.age,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
-      const targetY=Phaser.Math.Clamp(remote.targetY+remote.vy*remote.age,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
+      const targetX=remote.targetX+remote.vx*remote.age;
+      const targetY=remote.targetY+remote.vy*remote.age;
       const dx=targetX-remote.sprite.x,dy=targetY-remote.sprite.y;
       const x=Math.abs(dx)<.1 ? targetX : remote.sprite.x+dx*blend;
       const y=Math.abs(dy)<.1 ? targetY : remote.sprite.y+dy*blend;
-      remote.sprite.setPosition(x,y);
-      this.positionRemotePlazaLabels(remote,x,y);
+      const point=moveInSpace(this.spaceKey,remote.sprite,{x,y});
+      remote.sprite.setPosition(point.x,point.y);
+      remote.rip?.setPosition(point.x,point.y);
+      this.tickCombatEffect(remote.sprite,remote,dt);
+      if(remote.dead&&remote.deathMs>0) {
+        remote.deathMs=Math.max(0,remote.deathMs-dt);
+        if(remote.deathMs===0) this.finishRemoteDeath(remote);
+      }
+      if(remote.damageMs>0) {
+        remote.damageMs=Math.max(0,remote.damageMs-dt);
+        if(remote.damageMs===0) {remote.action=null;this.showPlazaPlayer([...this.plazaPlayers].find(([,r])=>r===remote)[0],remote.pose);}
+      }
+      this.positionRemotePlazaLabels(remote,point.x,point.y);
     }
+  }
+  finishRemoteDeath(remote) {
+    remote.deathMs=0;remote.sprite.anims.stop();remote.sprite.setVisible(false);
+    remote.rip??=this.createRip(remote.sprite.x,remote.sprite.y);
+  }
+  tickCombatEffect(sprite,combat,dt) {
+    if(!combat?.flashMs) return;
+    combat.flashMs=Math.max(0,combat.flashMs-dt);
+    if(combat.flashMs>0&&Math.floor(combat.flashMs/50)%2===1) sprite.setTint(0xff5555);
+    else sprite.clearTint();
   }
   roomPose() {
     const match=this.player?.texture?.key?.match(/^dotit-(\w+)-frame-(\d+)$/);
     if (!this.roomPreviousData || !match) return null;
-    return {x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),frame:Number(match[2]),flip:this.player.flipX};
+    return {x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),frame:Number(match[2]),flip:this.facing==='left',
+      action:this.animationType,hp:this.plazaCombat.hp,...(this.plazaCombat.strike?{strike:this.plazaCombat.strike}:{})};
   }
   showRoomPlayer(pose) {
-    if (!pose) {
-      this.roomPlayer?.destroy();
-      this.roomLabel?.destroy();
-      this.roomPlayer=this.roomLabel=null;
-      return;
-    }
-    if (!this.roomPreviousData) return;
-    const suffix='-frame-'+pose.frame;
-    const key=this.frameKeys.find(frame=>frame.endsWith(suffix));
-    if (!key) return;
-    const x=Phaser.Math.Clamp(pose.x*WIRE_SCALE,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
-    const y=Phaser.Math.Clamp(pose.y*WIRE_SCALE,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
-    if (!this.roomPlayer) {
-      this.roomPlayer=this.scene.add.sprite(x,y,key).setScale(spriteScale(4,this.view?.zoom ?? 1)).setDepth(1);
-      this.roomLabel=this.createScreenLabel(x,y-104,'상대','room');
-    }
-    this.roomPlayer.setTexture(key).setFlipX(pose.flip).setPosition(x,y);
-    this.roomLabel.setPosition(x,y-104);
+    this.showPlazaPlayer('room',pose?{...pose,nickname:'상대',session:'room'}:null);
   }
   cloneCanvas(source) {
     const c=document.createElement('canvas');c.width=source.width;c.height=source.height;
@@ -567,69 +671,51 @@ export class Playground {
     }
   }
   update(dt) {
-    this.renderScreenLabels();
+    dt=Math.max(0,Math.min(dt,1000));
     this.updatePlazaPlayers(dt);
-    if (this.player) this.positionPlazaHearts(this.player,this.plazaHearts);
-    if (!this.player || !this.cursors || !this.frameData) return;
-    if (this.plazaCombat?.flashMs>0) {
-      this.plazaCombat.flashMs=Math.max(0,this.plazaCombat.flashMs-dt);
-      if (this.plazaCombat.flashMs===0) this.player.clearTint();
+    this.tickCombatEffect(this.player,this.plazaCombat,dt);
+    if(this.dummyFlashMs>0) {
+      this.dummyFlashMs=Math.max(0,this.dummyFlashMs-dt);
+      if(this.dummyFlashMs===0) this.dummy.setTexture('training-dummy');
     }
-    const editing=['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
-    const pressed = Phaser.Input.Keyboard.JustDown;
+    this.updateCamera();this.renderScreenLabels();
+    if(!this.player||!this.cursors||!this.frameData) return;
+    if(this.dead&&this.deathMs>0) {
+      this.deathMs=Math.max(0,this.deathMs-dt);
+      if(this.deathMs===0) this.finishLocalDeath();
+    }
+    const editing=editingTarget(document.activeElement);
+    const pressed=Phaser.Input.Keyboard.JustDown;
     const attackPressed=pressed(this.keys.J)&&!editing;
-    const damagePressed=pressed(this.keys.K)&&!editing&&!this.plazaCombat&&Boolean(this.frameData.animations.damage);
     const deathPressed=pressed(this.keys.L)&&!editing&&!this.plazaCombat&&Boolean(this.frameData.animations.death);
     const revivePressed=pressed(this.keys.R)&&!editing;
-    if (this.dead) {
-      if (!revivePressed || (!this.plazaCombat && this.oneShot)) return;
-      if (this.plazaCombat) this.revivePlazaPlayer();
-      else {
-        this.dead=false;
-        this.resetInactivity();
-      }
-    } else if (deathPressed) {
-      this.startOneShot('death');
-      return;
-    }
+    if(this.dead) {
+      if(revivePressed) this.revivePlazaPlayer();
+      else return;
+    } else if(deathPressed) {this.beginDeath();return;}
     const left=!editing&&(this.keys.A.isDown||this.cursors.left.isDown);
     const right=!editing&&(this.keys.D.isDown||this.cursors.right.isDown);
     const up=!editing&&(this.keys.W.isDown||this.cursors.up.isDown);
     const down=!editing&&(this.keys.S.isDown||this.cursors.down.isDown);
-    const dx=Number(right)-Number(left), dy=Number(down)-Number(up);
-    const moving=Boolean(dx||dy);
-    this.moving=moving;
-    if (moving) {
-      const length=Math.hypot(dx,dy);
-      const speed=PLAYER_SPEED*Math.min(dt,50)/1000;
-      this.x+=dx/length*speed;
-      this.y+=dy/length*speed;
-      this.constrainPlayer();
-      if(dx)this.setFacing(dx<0?'left':'right');
+    const dx=Number(right)-Number(left),dy=Number(down)-Number(up);
+    const moving=Boolean(dx||dy);this.moving=moving;
+    if(moving) {
+      const speed=PLAYER_SPEED*Math.min(dt,50)/1000,length=Math.hypot(dx,dy);
+      Object.assign(this,moveInSpace(this.spaceKey,this,{x:this.x+dx/length*speed,y:this.y+dy/length*speed}));
+      if(dx) this.setFacing(dx<0?'left':'right');
     }
-    // Input cancels special idle and restarts its inactivity countdown.
-    if(moving||attackPressed||damagePressed) this.resetInactivity();
-    else this.idleElapsedMs+=Math.max(0,Math.min(dt,1000));
-
-    // Attack takes priority over SPECIAL, WALK and IDLE.
-    if (damagePressed) this.startOneShot('damage');
-    else if (attackPressed) {
-      if (this.plazaCombat) this.startPlazaAttack();
-      else this.startOneShot('attack');
-    }
+    if(moving||attackPressed) this.resetInactivity();else this.idleElapsedMs+=dt;
+    if(attackPressed) this.requestAttack();
     if(!this.oneShot) {
       if(!moving&&this.frameData.animations.special&&this.idleElapsedMs>=this.nextSpecialMs) {
         this.nextSpecialMs=this.idleElapsedMs+(this.frameData.specialRepeatMs??30000);
         this.startOneShot('special');
-      }else this.playAnimation(moving?'walk':'idle');
+      } else this.playAnimation(moving?'walk':'idle');
     }
-    // During ATTACK, movement still changes position/facing but not the one-shot animation.
-    this.positionSprite();
-    if(this.lastState!==this.state||this.lastX!==Math.round(this.x)||
-        this.lastY!==Math.round(this.y)||this.lastFacing!==this.facing||this.lastFlip!==this.player.flipX){
-      this.notifyState();
-      this.lastState=this.state;
-      this.lastX=Math.round(this.x);this.lastY=Math.round(this.y);
+    this.positionSprite();this.updateCamera();this.renderScreenLabels();
+    if(this.lastState!==this.state||this.lastX!==Math.round(this.x)||this.lastY!==Math.round(this.y)||
+        this.lastFacing!==this.facing||this.lastFlip!==this.player.flipX) {
+      this.notifyState();this.lastState=this.state;this.lastX=Math.round(this.x);this.lastY=Math.round(this.y);
       this.lastFacing=this.facing;this.lastFlip=this.player.flipX;
     }
   }
