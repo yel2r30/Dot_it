@@ -1,4 +1,4 @@
-import { Playground } from './game.js?v=plaza-14';
+import { Playground } from './game.js?v=room-backgrounds-1';
 import { TimelineEditor } from './timeline.js?v=dev001-timeline-6';
 
 import { createHumanDemo } from './demo-human.js?v=6';

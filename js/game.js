@@ -1,4 +1,3 @@
-import { drawTownSquare, drawMoonGarden } from './town-square.js?v=2';
 
 // Dot_it DEV-001 — Phaser scene for the local player.
 const GAME_WIDTH = 960;
@@ -34,24 +33,23 @@ export class Playground {
       render: { pixelArt: true, antialias: false, roundPixels: true },
       scale: { mode: Phaser.Scale.NONE },
       input: { keyboard: true },
-      scene: { create: () => this.create(), update: (_t, dt) => this.update(dt) }
+      scene: { preload: () => this.preload(), create: () => this.create(), update: (_t, dt) => this.update(dt) }
     });
+  }
+  preload() {
+    const scene=this.instance.scene.scenes[0];
+    scene.load.image('room-lobby','./assets/backgrounds/lobby.png');
+    scene.load.image('room-private','./assets/backgrounds/private-room.png');
+    scene.load.image('room-plaza','./assets/backgrounds/plaza.png');
+  }
+  setRoomBackground(key) {
+    this.background.setTexture(key).setDisplaySize(GAME_WIDTH,GAME_HEIGHT);
   }
   create() {
     const scene = this.instance.scene.scenes[0];
     this.scene = scene;
-    const bg = scene.add.graphics();
-    bg.fillStyle(0x293f46, 1).fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    bg.fillStyle(0x304d51, 1);
-    for (let y=0; y<GAME_HEIGHT; y+=48) for (let x=0; x<GAME_WIDTH; x+=48) {
-      if (((x / 48 + y / 48) % 3) === 0) bg.fillRect(x+6,y+8,3,3);
-    }
-    bg.lineStyle(1, 0x456168, 0.36);
-    for(let x=0;x<GAME_WIDTH;x+=48) bg.lineBetween(x,0,x,GAME_HEIGHT);
-    for(let y=0;y<GAME_HEIGHT;y+=48) bg.lineBetween(0,y,GAME_WIDTH,y);
-    scene.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT-43, GAME_WIDTH, 86, 0x243740, 0.6);
-    scene.add.text(20,20,'DOT_IT  /  SOLO PLAYGROUND',{fontFamily:'monospace',fontSize:'13px',color:'#a8ceba'}).setAlpha(.8);
-    scene.add.text(20,GAME_HEIGHT-27,'WASD / ARROWS · MOVE   J · ATTACK   K · DAMAGE   L · DEATH   R · REVIVE',{fontFamily:'monospace',fontSize:'12px',color:'#9eb4bb'});
+    this.background=scene.add.image(GAME_WIDTH/2,GAME_HEIGHT/2,'room-lobby')
+      .setDisplaySize(GAME_WIDTH,GAME_HEIGHT).setDepth(0);
     this.cursors = scene.input.keyboard.createCursorKeys();
     this.keys = scene.input.keyboard.addKeys('W,A,S,D,J,K,L,R');
     scene.input.keyboard.on('keydown', ev => {
@@ -184,8 +182,7 @@ export class Playground {
     const frames=[], animations=[];
     this.createAnimationAssets(demo,'plaza-demo-',frames,animations);
     this.plazaDemo={data:demo,frames,animations};
-    this.townSquare ??= drawTownSquare(this.scene,GAME_WIDTH,GAME_HEIGHT);
-    this.townSquare.setVisible(true);
+    this.setRoomBackground('room-plaza');
     this.plazaCombat={hp:PLAZA_MAX_HP,sequence:0,nextAttackAt:0,flashMs:0};
     if (character && character!==this.frameData) {
       this.plazaPreviousData=this.frameData;
@@ -193,7 +190,7 @@ export class Playground {
     }
   }
   leavePublicPlaza() {
-    this.townSquare?.setVisible(false);
+    this.setRoomBackground('room-lobby');
     this.plazaCombat=null;
     this.plazaName?.destroy();
     this.plazaName=null;
@@ -219,11 +216,10 @@ export class Playground {
     this.checkRoomAvailability();
     this.roomPreviousData=this.frameData;
     this.install(this.roomDemoData(image,ranges));
-    this.moonGarden ??= drawMoonGarden(this.scene,GAME_WIDTH,GAME_HEIGHT);
-    this.moonGarden.setVisible(true);
+    this.setRoomBackground('room-private');
   }
   leaveTestRoom() {
-    this.moonGarden?.setVisible(false);
+    this.setRoomBackground('room-lobby');
     this.showRoomPlayer(null);
     if (this.roomPreviousData) {
       const previous=this.roomPreviousData;
