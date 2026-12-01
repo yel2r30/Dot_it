@@ -197,14 +197,22 @@
   flex-direction:column;
   align-items:center;
   justify-content:center;
-  padding:8px;
+  padding:0;
   border:0;
   border-radius:0;
   background:#101820;
 }
-.stage-expanded .stage-view-controls { width:100%; }
+.stage-expanded .stage-view-controls {
+  position:absolute;
+  top:12px;
+  right:12px;
+  z-index:2;
+  padding:0;
+}
 .stage-expanded .game-mount {
-  width:min(100%, calc((100dvh - 62px) * 16 / 9));
+  width:100%;
+  height:100%;
+  aspect-ratio:auto;
   flex:none;
 }
 .stage-expanded .stage-corner { display:none; }

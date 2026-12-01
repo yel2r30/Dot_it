@@ -1,4 +1,4 @@
-import { Playground } from './game.js?v=room-backgrounds-1';
+import { Playground } from './game.js?v=viewport-cover-1';
 import { TimelineEditor } from './timeline.js?v=dev001-timeline-6';
 
 import { createHumanDemo } from './demo-human.js?v=6';
@@ -642,8 +642,10 @@ function setupStageExpansion() {
     document.body.classList.toggle('stage-expansion-active',expanded);
     button.setAttribute('aria-expanded',String(expanded));
     button.textContent=expanded?'확대 화면 닫기 (Esc)':'광장 크게 보기';
+    state.game?.setExpanded(expanded);
     button.focus({preventScroll:true});
   };
+  new ResizeObserver(()=>state.game?.resizeViewport()).observe($('gameMount'));
   button.addEventListener('click',()=>setExpanded(!frame.classList.contains('stage-expanded')));
   document.addEventListener('keydown',event=>{
     if (event.key==='Escape' && frame.classList.contains('stage-expanded')) {

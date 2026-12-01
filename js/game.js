@@ -12,6 +12,8 @@ export class Playground {
   constructor(mount, onUpdate) {
     if (!window.Phaser) throw new Error('게임 엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침해 주세요.');
     this.onUpdate = onUpdate;
+    this.mount=mount;
+    this.expanded=false;
     this.frameData = null;
     this.frameKeys = [];
     this.frameTop = new Map();
@@ -43,7 +45,44 @@ export class Playground {
     scene.load.image('room-plaza','./assets/backgrounds/plaza.png');
   }
   setRoomBackground(key) {
-    this.background.setTexture(key).setDisplaySize(GAME_WIDTH,GAME_HEIGHT);
+    this.background.setTexture(key);
+    this.resizeViewport();
+  }
+  setExpanded(expanded) {
+    this.expanded=expanded;
+    this.resizeViewport();
+  }
+  resizeViewport() {
+    if (!this.scene || !this.background) return;
+    const width=this.expanded ? Math.max(1,this.mount.clientWidth) : GAME_WIDTH;
+    const height=this.expanded ? Math.max(1,this.mount.clientHeight) : GAME_HEIGHT;
+    this.instance.scale.resize(width,height);
+    const zoom=this.expanded ? Math.max(width/GAME_WIDTH,height/GAME_HEIGHT) : 1;
+    const camera=this.scene.cameras.main;
+    camera.setViewport(0,0,width,height);
+    camera.setZoom(zoom);
+    camera.centerOn(GAME_WIDTH/2,GAME_HEIGHT/2);
+    if (this.expanded) {
+      const image=this.background.texture.getSourceImage();
+      this.background.setScale(Math.max(GAME_WIDTH/image.width,GAME_HEIGHT/image.height));
+    } else this.background.setDisplaySize(GAME_WIDTH,GAME_HEIGHT);
+    const visibleWidth=width/zoom,visibleHeight=height/zoom;
+    this.movementBounds=this.expanded ? {
+      left:Math.max(28,(GAME_WIDTH-visibleWidth)/2+28),
+      right:Math.min(GAME_WIDTH-28,(GAME_WIDTH+visibleWidth)/2-28),
+      top:Math.max(28,(GAME_HEIGHT-visibleHeight)/2+28),
+      bottom:Math.min(GAME_HEIGHT-62,(GAME_HEIGHT+visibleHeight)/2-32)
+    } : {left:28,right:GAME_WIDTH-28,top:28,bottom:GAME_HEIGHT-62};
+    if (this.player) {
+      this.constrainPlayer();
+      this.positionSprite();
+      this.notifyState();
+    }
+  }
+  constrainPlayer() {
+    const bounds=this.movementBounds ?? {left:28,right:GAME_WIDTH-28,top:28,bottom:GAME_HEIGHT-62};
+    this.x=Phaser.Math.Clamp(this.x,bounds.left,bounds.right);
+    this.y=Phaser.Math.Clamp(this.y,bounds.top,bounds.bottom);
   }
   create() {
     const scene = this.instance.scene.scenes[0];
@@ -57,6 +96,7 @@ export class Playground {
           !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)) ev.preventDefault();
     });
     if (this.frameData) this.install(this.frameData);
+    this.resizeViewport();
   }
   install(data) {
     this.frameData = data;
@@ -91,6 +131,7 @@ export class Playground {
     // Reset to the artist's original orientation on every apply.
     this.facing=sourceFacing;
     this.x=savedX; this.y=savedY;
+    this.constrainPlayer();
     this.playAnimation('idle');
     this.setFacing(sourceFacing);
     this.notifyState();
@@ -312,6 +353,7 @@ export class Playground {
   placePlazaPlayer(slot) {
     this.x=GAME_WIDTH/2+(slot%4-1.5)*72;
     this.y=GAME_HEIGHT/2+(Math.floor(slot/4)-.5)*72;
+    this.constrainPlayer();
     this.positionSprite();
     this.notifyState();
   }
@@ -503,8 +545,9 @@ export class Playground {
     if (moving) {
       const length=Math.hypot(dx,dy);
       const speed=PLAYER_SPEED*Math.min(dt,50)/1000;
-      this.x=Math.max(28,Math.min(GAME_WIDTH-28,this.x+dx/length*speed));
-      this.y=Math.max(28,Math.min(GAME_HEIGHT-62,this.y+dy/length*speed));
+      this.x+=dx/length*speed;
+      this.y+=dy/length*speed;
+      this.constrainPlayer();
       if(dx)this.setFacing(dx<0?'left':'right');
     }
     // Input cancels special idle and restarts its inactivity countdown.
