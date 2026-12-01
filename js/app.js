@@ -1,4 +1,4 @@
-import { Playground } from './game.js?v=spaces-combat-2';
+import { Playground } from './game.js?v=spaces-combat-3';
 import { TimelineEditor } from './timeline.js?v=dev001-timeline-6';
 
 import { createHumanDemo } from './demo-human.js?v=6';

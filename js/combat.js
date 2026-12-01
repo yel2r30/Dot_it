@@ -22,3 +22,10 @@ export function editingTarget(target) {
 export function gamePointerAttack(event,canvas) {
   return event.button===0 && event.target===canvas && !event.defaultPrevented;
 }
+
+export function gameKeyAction(event) {
+  if(event.repeat||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||editingTarget(event.target)) return null;
+  if(event.code==='KeyJ'||event.key?.toLowerCase()==='j') return 'attack';
+  if(event.code==='KeyR'||event.key?.toLowerCase()==='r') return 'revive';
+  return null;
+}

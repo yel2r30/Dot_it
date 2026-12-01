@@ -1,6 +1,6 @@
 import { WORLD_WIDTH, WORLD_HEIGHT, WORLD_BOUNDS, WIRE_SCALE, viewportMetrics, projectPoint, spriteScale } from './viewport.js?v=spaces-combat-1';
 import { standInSpace, moveInSpace } from './spaces.js?v=1';
-import { MAX_HP, ATTACK_COOLDOWN, HIT_FLASH_MS, DUMMY_FLASH_MS, TRAINING_DUMMY, attackHits, deathDuration, editingTarget, gamePointerAttack } from './combat.js?v=1';
+import { MAX_HP, ATTACK_COOLDOWN, HIT_FLASH_MS, DUMMY_FLASH_MS, TRAINING_DUMMY, attackHits, deathDuration, editingTarget, gamePointerAttack, gameKeyAction } from './combat.js?v=2';
 
 
 // Dot_it DEV-001 — Phaser scene for the local player.
@@ -109,6 +109,7 @@ export class Playground {
       window.visualViewport?.removeEventListener('resize',refresh);
       this.densityQuery?.removeEventListener('change',this.densityListener);
       this.mount.removeEventListener('pointerdown',this.pointerAttack);
+      window.removeEventListener('keydown',this.keyboardAction);
       for (const label of [...this.screenLabels]) label.destroy();
       this.labelLayer?.remove();
     });
@@ -178,6 +179,12 @@ export class Playground {
       this.requestAttack();
     };
     this.mount.addEventListener('pointerdown',this.pointerAttack);
+    this.keyboardAction=event=>{
+      const action=gameKeyAction(event);
+      if(action==='attack') this.requestAttack();
+      else if(action==='revive'&&this.dead) this.revivePlazaPlayer();
+    };
+    window.addEventListener('keydown',this.keyboardAction);
     this.createCombatObjects();
     scene.input.keyboard.on('keydown', ev => {
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(ev.key) &&
