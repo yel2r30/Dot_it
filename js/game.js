@@ -1,11 +1,13 @@
+import { WORLD_WIDTH, WORLD_HEIGHT, WORLD_BOUNDS, WIRE_SCALE, viewportMetrics, projectPoint, spriteScale } from './viewport.js?v=1';
+
 
 // Dot_it DEV-001 — Phaser scene for the local player.
-const GAME_WIDTH = 960;
-const GAME_HEIGHT = 540;
-const PLAZA_NAME_OFFSET = 36;
+const GAME_WIDTH = WORLD_WIDTH;
+const GAME_HEIGHT = WORLD_HEIGHT;
+const PLAZA_NAME_OFFSET = 72;
 const PLAZA_PREDICTION_MS = 260;
 const PLAZA_POSITION_SMOOTH_MS = 75;
-const PLAYER_SPEED = 140;
+const PLAYER_SPEED = 280;
 const PLAZA_MAX_HP = 3;
 const PLAZA_ATTACK_COOLDOWN = 450;
 export class Playground {
@@ -14,6 +16,8 @@ export class Playground {
     this.onUpdate = onUpdate;
     this.mount=mount;
     this.expanded=false;
+    this.screenLabels=new Set();
+    this.movementBounds=WORLD_BOUNDS;
     this.frameData = null;
     this.frameKeys = [];
     this.frameTop = new Map();
@@ -32,7 +36,7 @@ export class Playground {
       width: GAME_WIDTH,
       height: GAME_HEIGHT,
       backgroundColor: '#293f46',
-      render: { pixelArt: true, antialias: false, roundPixels: true },
+      render: { pixelArt: false, antialias: true, roundPixels: true },
       scale: { mode: Phaser.Scale.NONE },
       input: { keyboard: true },
       scene: { preload: () => this.preload(), create: () => this.create(), update: (_t, dt) => this.update(dt) }
@@ -54,39 +58,97 @@ export class Playground {
   }
   resizeViewport() {
     if (!this.scene || !this.background) return;
-    const width=this.expanded ? Math.max(1,this.mount.clientWidth) : GAME_WIDTH;
-    const height=this.expanded ? Math.max(1,this.mount.clientHeight) : GAME_HEIGHT;
-    this.instance.scale.resize(width,height);
-    const zoom=this.expanded ? Math.max(width/GAME_WIDTH,height/GAME_HEIGHT) : 1;
+    const bounds=this.mount.getBoundingClientRect();
+    const view=viewportMetrics(bounds.width,bounds.height,window.devicePixelRatio);
+    const previous=this.view;
+    this.view=view;
+    if (!previous || previous.pixelWidth!==view.pixelWidth || previous.pixelHeight!==view.pixelHeight) {
+      this.instance.scale.resize(view.pixelWidth,view.pixelHeight);
+    }
     const camera=this.scene.cameras.main;
-    camera.setViewport(0,0,width,height);
-    camera.setZoom(zoom);
+    camera.setViewport(0,0,view.pixelWidth,view.pixelHeight);
+    camera.setZoom(view.zoom);
+    camera.roundPixels=true;
     camera.centerOn(GAME_WIDTH/2,GAME_HEIGHT/2);
-    if (this.expanded) {
-      const image=this.background.texture.getSourceImage();
-      this.background.setScale(Math.max(GAME_WIDTH/image.width,GAME_HEIGHT/image.height));
-    } else this.background.setDisplaySize(GAME_WIDTH,GAME_HEIGHT);
-    const visibleWidth=width/zoom,visibleHeight=height/zoom;
-    this.movementBounds=this.expanded ? {
-      left:Math.max(28,(GAME_WIDTH-visibleWidth)/2+28),
-      right:Math.min(GAME_WIDTH-28,(GAME_WIDTH+visibleWidth)/2-28),
-      top:Math.max(28,(GAME_HEIGHT-visibleHeight)/2+28),
-      bottom:Math.min(GAME_HEIGHT-62,(GAME_HEIGHT+visibleHeight)/2-32)
-    } : {left:28,right:GAME_WIDTH-28,top:28,bottom:GAME_HEIGHT-62};
+    const image=this.background.texture.getSourceImage();
+    this.background.setScale(Math.max(view.worldWidth/image.width,view.worldHeight/image.height));
+    this.updateRenderScales();
+    this.renderScreenLabels();
+  }
+  watchDisplayDensity() {
+    const refresh=()=>this.resizeViewport();
+    window.addEventListener('resize',refresh);
+    window.visualViewport?.addEventListener('resize',refresh);
+    const watch=()=>{
+      this.densityQuery=window.matchMedia('(resolution: '+window.devicePixelRatio+'dppx)');
+      this.densityListener=()=>{refresh();watch();};
+      this.densityQuery.addEventListener('change',this.densityListener,{once:true});
+    };
+    watch();
+    this.instance.events.once('destroy',()=>{
+      window.removeEventListener('resize',refresh);
+      window.visualViewport?.removeEventListener('resize',refresh);
+      this.densityQuery?.removeEventListener('change',this.densityListener);
+      for (const label of [...this.screenLabels]) label.destroy();
+      this.labelLayer?.remove();
+    });
+  }
+  updateRenderScales() {
+    const zoom=this.view?.zoom ?? 1;
     if (this.player) {
-      this.constrainPlayer();
+      const base=Math.min(4,96/Math.max(this.frameData.width,this.frameData.height))*WIRE_SCALE;
+      this.player.setScale(spriteScale(base,zoom));
       this.positionSprite();
-      this.notifyState();
+    }
+    if (this.roomPlayer) this.roomPlayer.setScale(spriteScale(4,zoom));
+    for (const remote of this.plazaPlayers?.values() ?? []) {
+      remote.sprite.setScale(spriteScale((remote.appearance?.data.worldScale ?? 2)*WIRE_SCALE,zoom));
+    }
+  }
+  createScreenLabel(x,y,text,kind='name') {
+    const element=document.createElement('span');
+    element.className='game-label game-label-'+kind;
+    element.textContent=text;
+    this.labelLayer.append(element);
+    const label={
+      x,y,text,kind,element,
+      setPosition:(x,y)=>{label.x=x;label.y=y;return label;},
+      setText:text=>{label.text=text;element.textContent=text;return label;},
+      destroy:()=>{element.remove();this.screenLabels.delete(label);}
+    };
+    this.screenLabels.add(label);
+    return label;
+  }
+  renderScreenLabels() {
+    if (!this.view) return;
+    const view=this.view;
+    const scale=view.zoom*view.width/view.pixelWidth;
+    for (const label of this.screenLabels) {
+      const point=projectPoint(view,label.x,label.y);
+      const fontSize=Math.max(9,26*scale);
+      const top=label.kind==='hearts' || label.kind==='room';
+      label.element.style.fontSize=fontSize+'px';
+      const halfWidth=label.element.offsetWidth/2;
+      const x=Math.max(halfWidth+2,Math.min(view.width-halfWidth-2,point.x));
+      const y=top ? Math.max(label.element.offsetHeight+2,point.y)
+        : Math.min(view.height-label.element.offsetHeight-2,point.y);
+      label.element.style.left=(Math.round(x*view.dpr)/view.dpr)+'px';
+      label.element.style.top=(Math.round(y*view.dpr)/view.dpr)+'px';
     }
   }
   constrainPlayer() {
-    const bounds=this.movementBounds ?? {left:28,right:GAME_WIDTH-28,top:28,bottom:GAME_HEIGHT-62};
-    this.x=Phaser.Math.Clamp(this.x,bounds.left,bounds.right);
-    this.y=Phaser.Math.Clamp(this.y,bounds.top,bounds.bottom);
+    this.x=Phaser.Math.Clamp(this.x,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
+    this.y=Phaser.Math.Clamp(this.y,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
   }
   create() {
     const scene = this.instance.scene.scenes[0];
     this.scene = scene;
+    this.labelLayer=document.createElement('div');
+    this.labelLayer.className='game-label-layer';
+    this.mount.append(this.labelLayer);
+    for (const key of ['room-lobby','room-private','room-plaza'])
+      scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.watchDisplayDensity();
     this.background=scene.add.image(GAME_WIDTH/2,GAME_HEIGHT/2,'room-lobby')
       .setDisplaySize(GAME_WIDTH,GAME_HEIGHT).setDepth(0);
     this.cursors = scene.input.keyboard.createCursorKeys();
@@ -107,7 +169,7 @@ export class Playground {
     this.frameKeys.forEach(k => { this.frameTop.delete(k); if (scene.textures.exists(k)) scene.textures.remove(k); });
     this.animKeys=[]; this.frameKeys=[];
     const { animations, sourceFacing } = data;
-    const scale = Math.min(4,96/Math.max(data.width,data.height));
+    const scale = spriteScale(Math.min(4,96/Math.max(data.width,data.height))*WIRE_SCALE,this.view?.zoom ?? 1);
     this.oneShot = null;
     this.dead = false;
     this.idleElapsedMs = 0;
@@ -181,8 +243,8 @@ export class Playground {
   positionPlazaHearts(sprite,hearts) {
     if (!hearts) return;
     const top=this.frameTop.get(sprite.texture.key) ?? 0;
-    const y=sprite.y+(top-sprite.height*sprite.originY)*sprite.scaleY-3;
-    hearts.setPosition(sprite.x,Math.max(16,y));
+    const y=sprite.y+(top-sprite.height*sprite.originY)*sprite.scaleY-6;
+    hearts.setPosition(sprite.x,Math.max(32,y));
   }
   createAnimationAssets(data, prefix, frameKeys, animKeys) {
     const scene=this.scene;
@@ -199,7 +261,8 @@ export class Playground {
         ctx.clearRect(0,0,width,height);
         ctx.drawImage(image,(index%columns)*width,Math.floor(index/columns)*height,width,height,0,0,width,height);
         this.frameTop.set(frameKey,this.visibleFrameTop(ctx,width,height));
-        scene.textures.addCanvas(frameKey,this.cloneCanvas(sheet));
+        scene.textures.addCanvas(frameKey,this.cloneCanvas(sheet))
+          .setFilter(Phaser.Textures.FilterMode.NEAREST);
         frameKeys.push(frameKey);
         return info.perFrame ? {key:frameKey,duration:info.durations[i]} : {key:frameKey};
       });
@@ -268,11 +331,8 @@ export class Playground {
       this.install(previous);
     }
   }
-  createPlazaName(x, y, nickname) {
-    return this.scene.add.text(x,y+PLAZA_NAME_OFFSET,nickname,{
-      fontFamily:'system-ui, sans-serif',fontSize:'13px',color:'#fff',
-      stroke:'#000000',strokeThickness:2,padding:{x:4,y:2}
-    }).setOrigin(.5,0).setDepth(3);
+  createPlazaName(x,y,nickname) {
+    return this.createScreenLabel(x,y+PLAZA_NAME_OFFSET,nickname);
   }
   setPlazaNickname(nickname) {
     this.plazaName?.destroy();
@@ -287,10 +347,7 @@ export class Playground {
       ? '♥'.repeat(hp)+'♡'.repeat(PLAZA_MAX_HP-hp) : '';
   }
   createPlazaHearts(x,y,hp) {
-    return this.scene.add.text(x,y,this.heartText(hp),{
-      fontFamily:'system-ui, sans-serif',fontSize:'13px',color:'#ff858e',
-      stroke:'#000000',strokeThickness:2,padding:{x:3,y:1}
-    }).setOrigin(.5,1).setDepth(3);
+    return this.createScreenLabel(x,y,this.heartText(hp),'hearts');
   }
   positionRemotePlazaLabels(remote,x,y) {
     remote.label.setPosition(x,y+remote.nameOffset);
@@ -306,14 +363,14 @@ export class Playground {
     if (!combat || this.dead || now<combat.nextAttackAt || this.oneShot==='attack') return;
     combat.nextAttackAt=now+PLAZA_ATTACK_COOLDOWN;
     this.startOneShot('attack');
-    combat.strike={id:++combat.sequence,x:Math.round(this.x),y:Math.round(this.y),flip:this.facing==='left'};
+    combat.strike={id:++combat.sequence,x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),flip:this.facing==='left'};
   }
   takePlazaStrike(strike) {
     const combat=this.plazaCombat;
     if (!combat || this.dead || combat.hp<=0) return false;
-    const forward=(this.x-strike.x)*(strike.flip?-1:1);
-    const vertical=Math.abs(this.y-strike.y);
-    if (forward<0 || forward>84 || vertical>38) return false;
+    const forward=(this.x-strike.x*WIRE_SCALE)*(strike.flip?-1:1);
+    const vertical=Math.abs(this.y-strike.y*WIRE_SCALE);
+    if (forward<0 || forward>168 || vertical>76) return false;
     combat.hp--;
     combat.flashMs=180;
     this.player.setTint(0xff7777);
@@ -348,18 +405,18 @@ export class Playground {
   }
   localPlazaNameOffset() {
     return this.frameData.image && this.frameData.height===48 && this.frameData.width===48
-      ? PLAZA_NAME_OFFSET : this.frameData.height/2*this.player.scaleY+4;
+      ? PLAZA_NAME_OFFSET : this.frameData.height/2*this.player.scaleY+8;
   }
   placePlazaPlayer(slot) {
-    this.x=GAME_WIDTH/2+(slot%4-1.5)*72;
-    this.y=GAME_HEIGHT/2+(Math.floor(slot/4)-.5)*72;
+    this.x=GAME_WIDTH/2+(slot%4-1.5)*144;
+    this.y=GAME_HEIGHT/2+(Math.floor(slot/4)-.5)*144;
     this.constrainPlayer();
     this.positionSprite();
     this.notifyState();
   }
   plazaPose() {
     if (!this.plazaDemo || !this.player) return null;
-    return {x:Math.round(this.x),y:Math.round(this.y),action:this.animationType,flip:this.facing==='left',hp:this.plazaCombat.hp};
+    return {x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),action:this.animationType,flip:this.facing==='left',hp:this.plazaCombat.hp};
   }
   setPlazaAppearance(id, data) {
     const remote=this.plazaPlayers?.get(id);
@@ -393,21 +450,21 @@ export class Playground {
     const action=data.animations[pose.action] ? pose.action : 'idle';
     const key=(appearance?.prefix ?? 'plaza-demo-')+action;
     const info=data.animations[action];
-    const x=Math.max(28,Math.min(GAME_WIDTH-28,pose.x));
-    const y=Math.max(28,Math.min(GAME_HEIGHT-62,pose.y));
+    const x=Phaser.Math.Clamp(pose.x*WIRE_SCALE,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
+    const y=Phaser.Math.Clamp(pose.y*WIRE_SCALE,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
     const nickname=typeof pose.nickname==='string'
       ? pose.nickname.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'').trim().slice(0,16) || '상대'
       : '상대';
     if (!remote) {
-      const sprite=this.scene.add.sprite(x,y,key+'-frame-'+info.start).setScale(2).setDepth(1);
+      const sprite=this.scene.add.sprite(x,y,key+'-frame-'+info.start).setScale(spriteScale(4,this.view?.zoom ?? 1)).setDepth(1);
       const label=this.createPlazaName(x,y,nickname);
       const hearts=this.createPlazaHearts(x,y,pose.hp);
       remote={sprite,label,hearts,targetX:x,targetY:y,vx:0,vy:0,age:0};
       this.plazaPlayers.set(id,remote);
     }
-    remote.nameOffset=appearance ? Math.max(12,info.bottom+4) : PLAZA_NAME_OFFSET;
+    remote.nameOffset=appearance ? Math.max(24,(info.bottom+4)*WIRE_SCALE) : PLAZA_NAME_OFFSET;
     if (remote.action!==action || remote.session!==pose.session) {
-      remote.sprite.setScale(appearance ? data.worldScale : 2);
+      remote.sprite.setScale(spriteScale((appearance ? data.worldScale : 2)*WIRE_SCALE,this.view?.zoom ?? 1));
       remote.sprite.play(key);
       remote.action=action;
       remote.session=pose.session;
@@ -442,8 +499,8 @@ export class Playground {
     const blend=1-Math.exp(-dt/PLAZA_POSITION_SMOOTH_MS);
     for (const remote of this.plazaPlayers?.values() ?? []) {
       remote.age=Math.min(remote.age+dt,PLAZA_PREDICTION_MS);
-      const targetX=Math.max(28,Math.min(GAME_WIDTH-28,remote.targetX+remote.vx*remote.age));
-      const targetY=Math.max(28,Math.min(GAME_HEIGHT-62,remote.targetY+remote.vy*remote.age));
+      const targetX=Phaser.Math.Clamp(remote.targetX+remote.vx*remote.age,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
+      const targetY=Phaser.Math.Clamp(remote.targetY+remote.vy*remote.age,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
       const dx=targetX-remote.sprite.x,dy=targetY-remote.sprite.y;
       const x=Math.abs(dx)<.1 ? targetX : remote.sprite.x+dx*blend;
       const y=Math.abs(dy)<.1 ? targetY : remote.sprite.y+dy*blend;
@@ -454,7 +511,7 @@ export class Playground {
   roomPose() {
     const match=this.player?.texture?.key?.match(/^dotit-(\w+)-frame-(\d+)$/);
     if (!this.roomPreviousData || !match) return null;
-    return {x:Math.round(this.x),y:Math.round(this.y),frame:Number(match[2]),flip:this.player.flipX};
+    return {x:Math.round(this.x/WIRE_SCALE),y:Math.round(this.y/WIRE_SCALE),frame:Number(match[2]),flip:this.player.flipX};
   }
   showRoomPlayer(pose) {
     if (!pose) {
@@ -467,19 +524,18 @@ export class Playground {
     const suffix='-frame-'+pose.frame;
     const key=this.frameKeys.find(frame=>frame.endsWith(suffix));
     if (!key) return;
-    const x=Math.max(28,Math.min(GAME_WIDTH-28,pose.x));
-    const y=Math.max(28,Math.min(GAME_HEIGHT-62,pose.y));
+    const x=Phaser.Math.Clamp(pose.x*WIRE_SCALE,WORLD_BOUNDS.left,WORLD_BOUNDS.right);
+    const y=Phaser.Math.Clamp(pose.y*WIRE_SCALE,WORLD_BOUNDS.top,WORLD_BOUNDS.bottom);
     if (!this.roomPlayer) {
-      this.roomPlayer=this.scene.add.sprite(x,y,key).setScale(2).setDepth(1);
-      this.roomLabel=this.scene.add.text(x,y-52,'상대',{fontSize:'12px',color:'#fff',stroke:'#000000',strokeThickness:2})
-        .setOrigin(.5,1).setDepth(3);
+      this.roomPlayer=this.scene.add.sprite(x,y,key).setScale(spriteScale(4,this.view?.zoom ?? 1)).setDepth(1);
+      this.roomLabel=this.createScreenLabel(x,y-104,'상대','room');
     }
     this.roomPlayer.setTexture(key).setFlipX(pose.flip).setPosition(x,y);
-    this.roomLabel.setPosition(x,y-52);
+    this.roomLabel.setPosition(x,y-104);
   }
   cloneCanvas(source) {
     const c=document.createElement('canvas');c.width=source.width;c.height=source.height;
-    c.getContext('2d').drawImage(source,0,0);return c;
+    const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(source,0,0);return c;
   }
   playAnimation(type) {
     if (!this.player || !this.frameData?.animations?.[type]) return;
@@ -511,6 +567,7 @@ export class Playground {
     }
   }
   update(dt) {
+    this.renderScreenLabels();
     this.updatePlazaPlayers(dt);
     if (this.player) this.positionPlazaHearts(this.player,this.plazaHearts);
     if (!this.player || !this.cursors || !this.frameData) return;

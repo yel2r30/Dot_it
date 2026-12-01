@@ -2,7 +2,7 @@ import { firebaseConfig } from './firebase-config.js?v=plaza-1';
 
 import { isBlockedNickname } from './nickname-filter.js?v=4';
 
-import { packPlazaAppearance, unpackPlazaAppearance } from './plaza-appearance.js?v=1';
+import { packPlazaAppearance, unpackPlazaAppearance } from './plaza-appearance.js?v=resolution-1';
 
 const sdk='https://www.gstatic.com/firebasejs/12.19.0/';
 const slots=8;

@@ -1,4 +1,4 @@
-import { Playground } from './game.js?v=viewport-cover-1';
+import { Playground } from './game.js?v=resolution-1920-1';
 import { TimelineEditor } from './timeline.js?v=dev001-timeline-6';
 
 import { createHumanDemo } from './demo-human.js?v=6';
@@ -7,7 +7,7 @@ import { saveCharacter, loadCharacter } from './character-storage.js';
 
 import { setupTestRoom } from './test-room.js?v=1';
 
-import { setupPublicPlaza } from './public-plaza.js?v=12';
+import { setupPublicPlaza } from './public-plaza.js?v=resolution-1';
 
 let testRoom;
 let publicPlaza;
