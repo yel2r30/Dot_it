@@ -11,9 +11,22 @@
   <style>
     /* Keep the playground primary; the sprite workshop is an optional sidebar. */
     .workspace { grid-template-columns: minmax(360px, 430px) minmax(0, 1fr); align-items: start; }
-    .workspace.editor-collapsed { grid-template-columns: 54px minmax(0, 1fr); gap: 14px; }
+    .workspace.editor-collapsed { grid-template-columns: 112px minmax(0, 1fr); gap: 14px; }
     .sprite-sidebar { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
     .sprite-sidebar > .editor[hidden] { display: none !important; }
+    .study-results-button {
+      width: 100%; min-height: 82px; padding: 14px 10px;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      border: 1px solid #b8e66f; border-radius: 9px;
+      background: #b8e66f; color: #172216; font-size: 13px;
+      line-height: 1.5; font-weight: 800; text-align: center; word-break: keep-all;
+    }
+    .study-results-button:disabled { opacity: 1; cursor: default; }
+    .study-results-kicker { font: 700 11px var(--mono); letter-spacing: 1px; }
+    .study-results-arrow { font-size: 17px; line-height: 1; }
+    .editor-collapsed .study-results-button { flex-direction: column; gap: 6px; min-height: 112px; }
+    .editor-collapsed .sprite-sidebar-toggle { min-height: 74px; }
+
     .sprite-sidebar-toggle {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 9px;
@@ -28,6 +41,7 @@
     .workspace .play-area { min-width: 0; }
     @media (max-width: 900px) {
       .workspace, .workspace.editor-collapsed { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      .editor-collapsed .study-results-button, .study-results-button { flex-direction: row; min-height: 48px; padding: 10px 12px; gap: 10px; }
       .editor-collapsed .sprite-sidebar-toggle { flex-direction: row; min-height: 42px; padding: 10px 12px; justify-content: space-between; text-align: left; }
     }
   </style>
@@ -63,12 +77,17 @@
   <div class="page-shell">
     <header class="topbar">
       <a class="brand" href="./" aria-label="Dot_it 홈"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEm0lEQVR4nO1ZPWgUQRidPdZSEbHQ4kADYpEIIgqCaCGmENIkVgoaCYL/oKAoVjYKYiOoiRaGaGGnggQsEi0MiqKIoilEiEIKLYIEwcpi5Y15x5dxZnb2suZWnQfL3uzO3u173898941SEREREREREREREREREf8fElVh9HX1ZK57g8N3S3n3VFUQ9aV1TfzQwYO+aVkZYqSqgsSXL1umxyvbVzvnXrxySX0cf89h1qwQiaoQ8W2bO9X4h7eq/8L5WeQXLVnsfPbb12l9hhj9AwOFRUhUBciDOADyxIPhO17iLiFOHjlWSISaqgB5SRyAB0hSIYBYOBAavuRZGQ+oe8jD/YtY38SbsefB4VBT/yB8ybMSAtRzXL+o+3M+n4H3YAkNCYWaagF5LHMmeZv1pAiSoAlcxyqAg3NCvaCmWkC+fdUafbisL5MaY5prvk0E3Ovu7dMH54V6QWp7STmenJosNVGCuM/1AZkAQR7EgNcvn8yyOC2N+xMT46qtrV0tzL6ricePVNuWrUFekNosxBcFRsdGsjKEkOu9C/KFQQLo3nu0QQ6YevdKn6/euK/Ph/ft1Gfel88v7VjHcjpzrQipeeHzly+6FKWV+NIQolkRbEmvY0Vdvfs0+dtcEJwyrpEcPAP3dp8+1/Ck7t4RLRBJS4QspTU5AMHOjRu0CDgAKQSImCESiuTHtHry9KEmjgPg+dCpM87nRocua4IkCdfW18dG9DvyurwnP+eFQWq7eO/moD4z9gjpDTiHeAQEg6jXbw/p8akDexr3Lly71RDBBUmKgJBF5vvCILF9CTKn/LdFISz5IVcECOByUYpA4DfnUgE2UxmmtgdmJmZ8KZ9H+LyB1geYmfnZJP8ngNUCgvrCIMn7EtMbKITNG0whaH1Jnti/a+9v4QDgt4CyPQG/FxwCJlhMFAkLkEcCA0zLA1iiuKSVHQ60vPzsCoM05AvFQ9obgJCwIHkSB2nixPGzjdVBAksjsvva9Zt04dOMCCZ5nF1hkBb5YjM3+IQwEx/Jb+/aMasMBmGMIYSsC2TVlyeCaw7Jl9oTHBTeIMPCJgSrMZAmSN4sh7MFIPDL+ibyRCBROSdEuDk1RX1C6Nr88SNdsbmIyzGvkTytX9TyNtJ5XpCqOcLMD4hdJD8befnZJE3Iyi4vudmI2hLgvLTFB0V+IHnzL6+NOEMnrw1m9gYAl7XNuT4vSNQf/M9vi3WTOGBmaFsWN+ESS86V/YRClWDZ5KWbS+ImeeQQjG3WDoFtLsj7kKgSIfsJLmv7ENrGMq0vN0fM78jbMElViZgpgzM5DmlM5hG3EfO1xzg3ZLeopkoGSPPAGD+Ol3DBZjHf2EbeNsf1XMs2Rvq6ejLXbi9EkD0+FwmbF/iIhmyOJGoewXDwbXtLMVz3yyLfsq0xnzf4kEdehlroBmmiWgTTG9hjMFvkeWiGdKW2x/tmhBh59qLRW8gTAaQ5n0ttsx3rRFUE7DajhcaeANtpJmBp1hxsrzcrRKoqAnaRQIadYljZRUjWHJxv+yv91whgK6RC54N42Vt4LUWzmy8RERERERERERERKhg/AXm8VVtMsq/sAAAAAElFTkSuQmCC" alt="" width="39" height="39" style="object-fit:contain;image-rendering:pixelated"><span>Dot<span class="brand-accent">_</span>it</span></a>
-      <div class="topbar-right" style="flex-wrap:wrap;justify-content:flex-end;row-gap:6px"><button id="studyResultsButton" class="theme-toggle" type="button" disabled title="결과물 페이지 준비 중" style="cursor:default">DOT IT 스터디 결과물 보기</button><button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">라이트 모드</button><button id="googleAccount" class="theme-toggle" type="button" aria-describedby="accountStatus">Google로 로그인</button></div>
+      <div class="topbar-right" style="flex-wrap:wrap;justify-content:flex-end;row-gap:6px"><button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">라이트 모드</button><button id="googleAccount" class="theme-toggle" type="button" aria-describedby="accountStatus">Google로 로그인</button></div>
     </header>
     <p id="accountStatus" class="inline-notice" role="status" hidden></p>
 
     <main id="workspace" class="workspace editor-collapsed">
       <div class="sprite-sidebar">
+        <button id="studyResultsButton" class="study-results-button" type="button" disabled title="결과물 페이지 준비 중">
+          <span class="study-results-kicker">DOT IT</span>
+          <span>스터디 결과물 보기</span>
+          <span class="study-results-arrow" aria-hidden="true">↗</span>
+        </button>
         <button id="spriteEditorToggle" class="sprite-sidebar-toggle" type="button" aria-controls="spriteEditorPanel" aria-expanded="false" title="스프라이트 편집 패널 펼치기">
           <span id="spriteEditorToggleLabel">캐릭터 편집</span>
           <span id="spriteEditorToggleIcon" class="toggle-icon" aria-hidden="true">›</span>
