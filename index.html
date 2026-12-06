@@ -21,7 +21,9 @@
       background: #b8e66f; color: #172216; font-size: 13px;
       line-height: 1.5; font-weight: 800; text-align: center; word-break: keep-all;
     }
-    .study-results-button:disabled { opacity: 1; cursor: default; }
+    .study-results-button { text-decoration: none; cursor: pointer; }
+    .study-results-button:hover { filter: brightness(1.08); }
+    .study-results-button:focus-visible { outline: 2px solid #77c7d9; outline-offset: 3px; }
     .study-results-kicker { font: 700 11px var(--mono); letter-spacing: 1px; }
     .study-results-arrow { font-size: 17px; line-height: 1; }
     .editor-collapsed .study-results-button { flex-direction: column; gap: 6px; min-height: 112px; }
@@ -83,11 +85,11 @@
 
     <main id="workspace" class="workspace editor-collapsed">
       <div class="sprite-sidebar">
-        <button id="studyResultsButton" class="study-results-button" type="button" disabled title="결과물 페이지 준비 중">
+        <a id="studyResultsButton" class="study-results-button" href="./study-results.html" aria-label="DOT IT 스터디 결과물 보기">
           <span class="study-results-kicker">DOT IT</span>
           <span>스터디 결과물 보기</span>
           <span class="study-results-arrow" aria-hidden="true">↗</span>
-        </button>
+        </a>
         <button id="spriteEditorToggle" class="sprite-sidebar-toggle" type="button" aria-controls="spriteEditorPanel" aria-expanded="false" title="스프라이트 편집 패널 펼치기">
           <span id="spriteEditorToggleLabel">캐릭터 편집</span>
           <span id="spriteEditorToggleIcon" class="toggle-icon" aria-hidden="true">›</span>
