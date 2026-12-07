@@ -46,6 +46,40 @@
       .editor-collapsed .study-results-button, .study-results-button { flex-direction: row; min-height: 48px; padding: 10px 12px; gap: 10px; }
       .editor-collapsed .sprite-sidebar-toggle { flex-direction: row; min-height: 42px; padding: 10px 12px; justify-content: space-between; text-align: left; }
     }
+    /* Open sections: keep functional controls framed, not the entire workspace. */
+    .workspace :is(.editor,.play-area).panel {
+      background: transparent; border: 0; border-radius: 0; box-shadow: none;
+      padding: 18px 0 0;
+    }
+    .workspace:not(.editor-collapsed) .play-area {
+      border-left: 1px solid var(--line); padding-left: 20px;
+    }
+    .editor .section-title {
+      padding-top: 18px; border-top: 1px solid var(--line); margin-top: 22px;
+    }
+    .editor .section-title:first-of-type { margin-top: 0; }
+    .editor .direction-settings,
+    .play-area > .direction-settings {
+      background: transparent; border: 0; border-radius: 0;
+      padding: 0; box-shadow: none;
+    }
+    .play-area > .direction-settings {
+      border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px;
+    }
+    .play-area .stage-footer {
+      border-top: 1px solid var(--line); padding-top: 14px;
+    }
+    .play-area :is(.player-card,.status-card) {
+      background: transparent; border: 0; border-radius: 0;
+      padding: 8px 10px; box-shadow: none;
+    }
+    .play-area .status-card { border-left: 1px dashed var(--line); }
+    @media (max-width: 900px) {
+      .workspace :is(.editor,.play-area).panel { padding: 14px 0 0; }
+      .workspace:not(.editor-collapsed) .play-area {
+        border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 0;
+      }
+    }
   </style>
   <script>
     (() => {
@@ -95,8 +129,7 @@
         </button>
         <aside id="spriteEditorPanel" class="editor panel" aria-labelledby="editor-title" hidden>
         <div class="panel-heading">
-          <div><p class="eyebrow">01 / SPRITE WORKSHOP</p><h1 id="editor-title">내 캐릭터 만들기</h1></div>
-          <span class="step-token">EDIT</span>
+          <div><h1 id="editor-title">내 캐릭터 만들기</h1></div>
         </div>
         <p class="lead">PNG 시트에서 IDLE · WALK · SPECIAL IDLE · ATTACK 프레임을 설정해 보세요.</p>
 
@@ -376,7 +409,7 @@
 
       <section class="play-area panel" aria-labelledby="stage-title">
         <div class="panel-heading stage-heading">
-          <div><p class="eyebrow">02 / LIVE PLAYGROUND</p><h2 id="stage-title">픽셀 광장</h2></div>
+          <div><h2 id="stage-title">픽셀 광장</h2></div>
           <span class="stage-tag"><span class="signal-dot"></span> 1 PLAYER</span>
         </div>
         <p class="stage-description">WASD 또는 방향키로 이동 · J / 게임 화면 좌클릭 공격 · 사망 시 R 부활</p>
