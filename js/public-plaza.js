@@ -70,22 +70,19 @@ export function setupPublicPlaza(game, createDemo, ranges, selectCharacter) {
         import(sdk+'firebase-app.js'),import(sdk+'firebase-auth.js'),import(sdk+'firebase-database.js')
       ]);
       if (session!==current) return;
-      let firebase=app.getApps().find(instance=>instance.name==='[DEFAULT]') ?? app.initializeApp(firebaseConfig);
-      let account=auth.getAuth(firebase);
+      // Public plaza always uses its own anonymous Firebase session.
+      const firebase=app.getApps().find(instance=>instance.name===guestAppName) ??
+        app.initializeApp(firebaseConfig,guestAppName);
+      const account=auth.getAuth(firebase);
       await account.authStateReady();
       if (session!==current) return;
-      if (!account.currentUser) {
-        // Keep the guest session separate from the site's Google login.
-        firebase=app.getApps().find(instance=>instance.name===guestAppName) ??
-          app.initializeApp(firebaseConfig,guestAppName);
-        account=auth.getAuth(firebase);
-        await account.authStateReady();
-        if (session!==current) return;
-        if (!account.currentUser) await auth.signInAnonymously(account);
-      }
+      if (account.currentUser && !account.currentUser.isAnonymous) await auth.signOut(account);
+      if (session!==current) return;
+      if (!account.currentUser) await auth.signInAnonymously(account);
       if (session!==current) return;
       const user=account.currentUser;
-      const guest=user.isAnonymous;
+      if (!user?.isAnonymous) throw new Error('Guest authentication required');
+      const guest=true;
       const demo=await createDemo();
       if (session!==current) return;
       const character=await selectCharacter(characterChoice.value,demo);
@@ -98,7 +95,7 @@ export function setupPublicPlaza(game, createDemo, ranges, selectCharacter) {
       activeCharacter.textContent=character.name;
       game.setPlazaNickname(nickname);
       current.subscriptions.push(auth.onAuthStateChanged(account,next=>{
-        if (session===current && next?.uid!==user.uid) void stop('로그인이 종료되어 광장에서 나왔습니다.');
+        if (session===current && next?.uid!==user.uid) void stop('게스트 연결이 종료되어 광장에서 나왔습니다.');
       }));
       const database=current.database=db.getDatabase(firebase,firebaseConfig.databaseURL);
       current.db=db;
