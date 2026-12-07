@@ -87,7 +87,16 @@
     .plaza-control-group { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
     .control-label { font-size:11px; font-weight:700; color:var(--muted); margin-right:3px; }
     .control-or { color:var(--muted); font-size:10px; white-space:nowrap; }
-    .control-keys { display:inline-flex; align-items:center; gap:4px; }
+    .control-keys { display:inline-grid; grid-template-columns:repeat(3,29px); grid-template-rows:repeat(2,29px); gap:4px; flex:none; }
+    .control-keys .keycap { width:29px; min-width:0; padding:0; }
+    .control-keys .keycap:nth-child(1) { grid-column:2; grid-row:1; }
+    .control-keys .keycap:nth-child(2) { grid-column:1; grid-row:2; }
+    .control-keys .keycap:nth-child(3) { grid-column:2; grid-row:2; }
+    .control-keys .keycap:nth-child(4) { grid-column:3; grid-row:2; }
+    .move-controls { align-items:center; }
+    @media(max-width:360px) {
+      .move-controls .control-label { flex-basis:100%; }
+    }
     .plaza-control-hints .keycap { display:inline-flex; justify-content:center; align-items:center; flex:none; font-style:normal; }
     .plaza-control-hints .mouse-keycap { min-width:29px; }
     @media (max-width:900px) {
