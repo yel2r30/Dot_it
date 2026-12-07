@@ -104,6 +104,15 @@
       .plaza-intro-copy { flex-basis:100%; }
       .move-controls { flex-basis:100%; }
     }
+
+/* Consistent header divider and icon-only theme switch. */
+.topbar{border-bottom:1px solid #526373}
+:root[data-theme="light"] .topbar{border-bottom-color:var(--line)}
+.topbar .theme-icon-toggle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;min-height:38px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);flex:none}
+.topbar .theme-icon-toggle:hover{border-color:var(--accent)}
+.theme-icon-toggle .theme-moon{display:none}
+:root[data-theme="light"] .theme-icon-toggle .theme-sun{display:none}
+:root[data-theme="light"] .theme-icon-toggle .theme-moon{display:block}
   </style>
   <script>
     (() => {
@@ -120,9 +129,16 @@
       document.addEventListener('DOMContentLoaded', () => {
         const button = document.getElementById('themeToggle');
         const sync = () => {
-          button.setAttribute('aria-pressed', String(root.dataset.theme === 'light'));
+          const light=root.dataset.theme==='light';
+          const label=light?'다크 모드로 전환':'라이트 모드로 전환';
+          button.setAttribute('aria-pressed', String(light));
+          button.setAttribute('aria-label',label);
+          button.title=label;
           updateThemeColor();
         };
+        const restoreTheme=()=>{try{root.dataset.theme=localStorage.getItem(key)==='light'?'light':'dark';}catch{}sync();};
+        window.addEventListener('pageshow',restoreTheme);
+        window.addEventListener('storage',e=>{if(e.key===key||e.key===null)restoreTheme();});
         sync();
         button.addEventListener('click', () => {
           root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
@@ -137,7 +153,7 @@
   <div class="page-shell">
     <header class="topbar">
       <a class="brand" href="./" aria-label="Dot_it 홈"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAEm0lEQVR4nO1ZPWgUQRidPdZSEbHQ4kADYpEIIgqCaCGmENIkVgoaCYL/oKAoVjYKYiOoiRaGaGGnggQsEi0MiqKIoilEiEIKLYIEwcpi5Y15x5dxZnb2suZWnQfL3uzO3u173898941SEREREREREREREREREf8fElVh9HX1ZK57g8N3S3n3VFUQ9aV1TfzQwYO+aVkZYqSqgsSXL1umxyvbVzvnXrxySX0cf89h1qwQiaoQ8W2bO9X4h7eq/8L5WeQXLVnsfPbb12l9hhj9AwOFRUhUBciDOADyxIPhO17iLiFOHjlWSISaqgB5SRyAB0hSIYBYOBAavuRZGQ+oe8jD/YtY38SbsefB4VBT/yB8ybMSAtRzXL+o+3M+n4H3YAkNCYWaagF5LHMmeZv1pAiSoAlcxyqAg3NCvaCmWkC+fdUafbisL5MaY5prvk0E3Ovu7dMH54V6QWp7STmenJosNVGCuM/1AZkAQR7EgNcvn8yyOC2N+xMT46qtrV0tzL6ricePVNuWrUFekNosxBcFRsdGsjKEkOu9C/KFQQLo3nu0QQ6YevdKn6/euK/Ph/ft1Gfel88v7VjHcjpzrQipeeHzly+6FKWV+NIQolkRbEmvY0Vdvfs0+dtcEJwyrpEcPAP3dp8+1/Ck7t4RLRBJS4QspTU5AMHOjRu0CDgAKQSImCESiuTHtHry9KEmjgPg+dCpM87nRocua4IkCdfW18dG9DvyurwnP+eFQWq7eO/moD4z9gjpDTiHeAQEg6jXbw/p8akDexr3Lly71RDBBUmKgJBF5vvCILF9CTKn/LdFISz5IVcECOByUYpA4DfnUgE2UxmmtgdmJmZ8KZ9H+LyB1geYmfnZJP8ngNUCgvrCIMn7EtMbKITNG0whaH1Jnti/a+9v4QDgt4CyPQG/FxwCJlhMFAkLkEcCA0zLA1iiuKSVHQ60vPzsCoM05AvFQ9obgJCwIHkSB2nixPGzjdVBAksjsvva9Zt04dOMCCZ5nF1hkBb5YjM3+IQwEx/Jb+/aMasMBmGMIYSsC2TVlyeCaw7Jl9oTHBTeIMPCJgSrMZAmSN4sh7MFIPDL+ibyRCBROSdEuDk1RX1C6Nr88SNdsbmIyzGvkTytX9TyNtJ5XpCqOcLMD4hdJD8befnZJE3Iyi4vudmI2hLgvLTFB0V+IHnzL6+NOEMnrw1m9gYAl7XNuT4vSNQf/M9vi3WTOGBmaFsWN+ESS86V/YRClWDZ5KWbS+ImeeQQjG3WDoFtLsj7kKgSIfsJLmv7ENrGMq0vN0fM78jbMElViZgpgzM5DmlM5hG3EfO1xzg3ZLeopkoGSPPAGD+Ol3DBZjHf2EbeNsf1XMs2Rvq6ejLXbi9EkD0+FwmbF/iIhmyOJGoewXDwbXtLMVz3yyLfsq0xnzf4kEdehlroBmmiWgTTG9hjMFvkeWiGdKW2x/tmhBh59qLRW8gTAaQ5n0ttsx3rRFUE7DajhcaeANtpJmBp1hxsrzcrRKoqAnaRQIadYljZRUjWHJxv+yv91whgK6RC54N42Vt4LUWzmy8RERERERERERERKhg/AXm8VVtMsq/sAAAAAElFTkSuQmCC" alt="" width="39" height="39" style="object-fit:contain;image-rendering:pixelated"><span>Dot<span class="brand-accent">_</span>it</span></a>
-      <div class="topbar-right" style="flex-wrap:wrap;justify-content:flex-end;row-gap:6px"><button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">라이트 모드</button></div>
+      <div class="topbar-right" style="flex-wrap:wrap;justify-content:flex-end;row-gap:6px"><button id="themeToggle" class="theme-toggle theme-icon-toggle" type="button" aria-pressed="false" aria-label="라이트 모드로 전환" title="라이트 모드로 전환"><svg class="theme-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg><svg class="theme-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z"/></svg></button></div>
     </header>
 
     <main id="workspace" class="workspace editor-collapsed">
