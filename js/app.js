@@ -7,7 +7,7 @@ import { saveCharacter, loadCharacter } from './character-storage.js';
 
 import { setupTestRoom } from './test-room.js?v=spaces-combat-1';
 
-import { setupPublicPlaza } from './public-plaza.js?v=spaces-combat-1';
+import { setupPublicPlaza } from './public-plaza.js?v=guest-only-1';
 
 let testRoom;
 let publicPlaza;
